@@ -114,7 +114,7 @@ const EditInspector = () => {
   return (
     <aside
       aria-label="Workspace Inspector"
-      className="no-drag fixed top-4 left-4 z-50 w-[min(calc(100vw-2rem),340px)] max-h-[calc(100vh-6rem)] overflow-y-auto ft-scroll ft-widget-shell rounded-2xl shadow-2xl p-4 flex flex-col gap-4 ft-popover-enter"
+      className="no-drag fixed top-4 left-4 z-50 w-[min(calc(100vw-2rem),340px)] max-h-[calc(100vh-6rem)] overflow-y-auto ft-scroll ft-inspector-shell rounded-2xl shadow-2xl p-4 flex flex-col gap-4 ft-popover-enter"
       onMouseDown={(e) => e.stopPropagation()}
     >
       {/* Inspector Header */}

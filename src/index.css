@@ -43,6 +43,14 @@ body,
   border-color: var(--ft-border-focus);
 }
 
+.ft-inspector-shell {
+  background-color: rgba(8, 13, 28, 0.92);
+  border: 1px solid var(--ft-border);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  color: var(--ft-text);
+}
+
 .ft-widget-header {
   background-color: var(--ft-header);
   border-bottom: 1px solid var(--ft-border);

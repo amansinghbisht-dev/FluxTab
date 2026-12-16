@@ -58,12 +58,16 @@ function getInitialWidgets() {
     return widgets;
   }
 
-  const defaultX =
-    typeof window !== "undefined" ? Math.round(window.innerWidth * 0.3) : 0;
-  const defaultY =
-    typeof window !== "undefined"
-      ? Math.max(40, Math.round(window.innerHeight * 0.14))
-      : 0;
+  let defaultX = 0;
+  let defaultY = 48;
+  if (typeof window !== "undefined") {
+    const barW =
+      window.innerWidth < 640
+        ? Math.min(window.innerWidth * 0.86, 540)
+        : Math.min(window.innerWidth * 0.56, 560);
+    defaultX = Math.max(16, Math.round((window.innerWidth - barW) / 2));
+    defaultY = Math.max(40, Math.round(window.innerHeight * 0.14));
+  }
 
   return [
     ...widgets,

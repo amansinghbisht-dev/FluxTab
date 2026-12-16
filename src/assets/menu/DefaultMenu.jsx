@@ -62,12 +62,16 @@ const DefaultMenu = () => {
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `searchbar-${Date.now()}`;
-    const x =
-      typeof window !== "undefined" ? Math.round(window.innerWidth * 0.25) : 40;
-    const y =
-      typeof window !== "undefined"
-        ? Math.max(48, Math.round(window.innerHeight * 0.14))
-        : 48;
+    let x = 24;
+    let y = 48;
+    if (typeof window !== "undefined") {
+      const barW =
+        window.innerWidth < 640
+          ? Math.min(window.innerWidth * 0.86, 540)
+          : Math.min(window.innerWidth * 0.56, 560);
+      x = Math.max(16, Math.round((window.innerWidth - barW) / 2));
+      y = Math.max(48, Math.round(window.innerHeight * 0.14));
+    }
 
     setWidgets((prev) => [
       ...prev,
