@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Check,
+  Code2,
   Command,
   Layers,
   Palette,
   Pencil,
+  Plus,
   Search,
   Sparkles,
   Undo2,
@@ -15,7 +17,12 @@ import { CONTAINER_MODES } from "../utils/widgetStyles";
 import { STARTER_PRESETS } from "../constants/starterPresets";
 import { findOpenSpot, normalizeWidgetId } from "../utils/layoutHelpers";
 
-const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
+const QuickPalette = ({
+  isOpen,
+  onClose,
+  onOpenAddLink,
+  onOpenDevWidgets,
+}) => {
   const {
     profiles,
     activeProfileId,
@@ -29,6 +36,8 @@ const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
     applyStarterPreset,
     undo,
     canUndo,
+    installedWidgets,
+    spawnCustomWidget,
   } = useDashboard();
 
   const [query, setQuery] = useState("");
@@ -111,6 +120,10 @@ const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
             setUiMode("default");
             setSelectedWidget(null);
             onOpenAddLink?.();
+          } else if (opt.placementMode === "developer") {
+            setUiMode("default");
+            setSelectedWidget(null);
+            onOpenDevWidgets?.();
           } else if (opt.placementMode === "spawn") {
             const id = normalizeWidgetId(null, opt.type);
             const isSearch = opt.type === "searchbar";
@@ -166,17 +179,38 @@ const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
       });
     });
 
+    items.push({
+      id: "open-dev-widgets",
+      group: "Developer",
+      label: "Manage Developer & Custom Widgets",
+      icon: Code2,
+      run: () => onOpenDevWidgets?.(),
+    });
+
+    installedWidgets.forEach((bundle) => {
+      items.push({
+        id: `add-custom-${bundle.id}`,
+        group: "Installed Custom Widgets",
+        label: `Add Custom: ${bundle.name}`,
+        icon: Plus,
+        run: () => spawnCustomWidget({ bundleId: bundle.id }),
+      });
+    });
+
     return items;
   }, [
     activeProfileId,
     applyStarterPreset,
     applyStyleToAllWidgets,
     canUndo,
+    installedWidgets,
     onOpenAddLink,
+    onOpenDevWidgets,
     profiles,
     setSelectedWidget,
     setUiMode,
     setWidgets,
+    spawnCustomWidget,
     switchProfile,
     uiMode,
     undo,

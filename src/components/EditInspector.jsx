@@ -19,6 +19,7 @@ import {
 import { useDashboard } from "../context/useDashboard";
 import { FONT_PRESETS, resolveThemeTokens } from "../utils/themeEngine";
 import { clampWidgetSize, getWidgetDef } from "../registry/widgetRegistry";
+import { bundleFromDevUrl } from "../utils/customWidgetTemplate";
 import {
   CONTAINER_MODES,
   resolveWidgetStyleConfig,
@@ -74,7 +75,7 @@ function getInitialInspectorPos() {
   return { x: 16, y: 16 };
 }
 
-const EditInspector = () => {
+const EditInspector = ({ onOpenDevWidgets }) => {
   const {
     uiMode,
     setUiMode,
@@ -90,6 +91,8 @@ const EditInspector = () => {
     setSearchEngines,
     defaultEngine,
     setDefaultEngine,
+    installedWidgets,
+    bundleDevWidget,
   } = useDashboard();
 
   const panelRef = useRef(null);
@@ -106,12 +109,18 @@ const EditInspector = () => {
   const [editEngineDraft, setEditEngineDraft] = useState(null);
   const [newDockLabel, setNewDockLabel] = useState("");
   const [newDockUrl, setNewDockUrl] = useState("");
+  const [devActionStatus, setDevActionStatus] = useState("");
+  const [devActionBusy, setDevActionBusy] = useState(false);
 
   if (uiMode !== "edit") return null;
 
   const activeWidget =
     widgets.find((w) => String(w.id) === String(selectedWidget)) || null;
   const activeDef = activeWidget ? getWidgetDef(activeWidget.type) : null;
+  const activeBundle =
+    activeWidget?.type === "custom" && activeWidget.bundleId
+      ? installedWidgets.find((b) => b.id === activeWidget.bundleId) || null
+      : null;
   const isBackgroundView = !activeWidget || selectedWidget === "background";
   const resolved = resolveThemeTokens(theme);
   const widgetStyle = resolveWidgetStyleConfig(activeWidget?.style);
@@ -325,7 +334,7 @@ const EditInspector = () => {
         {/* Scrollable Inspector Body */}
         <div className="no-drag flex-1 overflow-y-auto ft-scroll p-4 flex flex-col gap-4">
           {isBackgroundView ? (
-            <CanvasInspector />
+            <CanvasInspector onOpenDevWidgets={onOpenDevWidgets} />
           ) : activeTab === "widget" ? (
             <div className="flex flex-col gap-4">
               {activeDef?.supportsTitle && (
@@ -1654,6 +1663,301 @@ const EditInspector = () => {
                         className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
                       />
                     </label>
+                  </div>
+                </div>
+              )}
+
+              {activeWidget.type === "custom" && (
+                <div className="flex flex-col gap-3">
+                  <div className="p-2.5 rounded-xl bg-white/5 border border-[var(--ft-border)] flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--ft-text)] truncate">
+                        {activeBundle?.name || activeWidget.title || "Custom Widget"}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-[var(--ft-muted)] shrink-0">
+                        {activeBundle
+                          ? `v${activeBundle.version || "1.0.0"}`
+                          : activeWidget.devUrl
+                            ? "Live Dev"
+                            : "Sandboxed"}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {(activeBundle?.permissions || []).length > 0 ? (
+                        activeBundle.permissions.map((perm) => (
+                          <span
+                            key={perm}
+                            className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/25"
+                          >
+                            {perm}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-500/25">
+                          Offline Sandboxed
+                        </span>
+                      )}
+                    </div>
+
+                    {activeWidget.devUrl && (
+                      <div className="flex flex-col gap-1.5 pt-1 border-t border-[var(--ft-border)]">
+                        <span className="text-[10px] uppercase tracking-wider text-[var(--ft-muted)]">
+                          Local Dev URL
+                        </span>
+                        <input
+                          type="url"
+                          value={activeWidget.devUrl}
+                          onChange={(e) =>
+                            updateWidget(activeWidget.id, {
+                              devUrl: e.target.value,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] text-[11px] font-mono outline-none focus:border-[var(--ft-accent)]"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateWidget(activeWidget.id, {
+                                reloadNonce: (activeWidget.reloadNonce || 0) + 1,
+                              })
+                            }
+                            className="ft-pressable py-1.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-medium cursor-pointer"
+                          >
+                            Reload
+                          </button>
+                          <button
+                            type="button"
+                            disabled={devActionBusy}
+                            onClick={async () => {
+                              setDevActionBusy(true);
+                              setDevActionStatus("");
+                              try {
+                                const bundled = await bundleFromDevUrl(
+                                  activeWidget.devUrl,
+                                  {
+                                    name: activeWidget.title || "Dev Widget",
+                                    defaultSize: {
+                                      w: activeWidget.w,
+                                      h: activeWidget.h,
+                                    },
+                                  },
+                                );
+                                await bundleDevWidget(activeWidget.id, bundled);
+                                setDevActionStatus(
+                                  `Bundled & saved "${bundled.name}" offline.`,
+                                );
+                              } catch (err) {
+                                setDevActionStatus(
+                                  err.message || "Failed to bundle dev URL.",
+                                );
+                              } finally {
+                                setDevActionBusy(false);
+                              }
+                            }}
+                            className="ft-pressable py-1.5 px-2 rounded-xl text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                            style={{
+                              backgroundColor: "var(--ft-accent)",
+                              color: "var(--ft-accent-fg)",
+                            }}
+                          >
+                            {devActionBusy ? "Bundling..." : "Bundle & Save"}
+                          </button>
+                        </div>
+                        {devActionStatus && (
+                          <span className="text-[10px] text-[var(--ft-muted)]">
+                            {devActionStatus}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Auto-generated Config Schema Controls */}
+                  {(() => {
+                    const schema = Array.isArray(activeBundle?.configSchema)
+                      ? activeBundle.configSchema
+                      : Array.isArray(activeWidget.configSchema)
+                        ? activeWidget.configSchema
+                        : [];
+                    if (!schema.length) return null;
+                    const currentSettings = activeWidget.customSettings || {};
+                    const setSetting = (key, value) =>
+                      updateWidget(activeWidget.id, {
+                        customSettings: {
+                          ...currentSettings,
+                          [key]: value,
+                        },
+                      });
+
+                    return (
+                      <div className="flex flex-col gap-2.5 p-2.5 rounded-xl bg-white/5 border border-[var(--ft-border)]">
+                        <span className="text-[11px] font-medium text-[var(--ft-muted)]">
+                          Widget Settings (configSchema)
+                        </span>
+                        {schema.map((field) => {
+                          if (!field?.key) return null;
+                          const val =
+                            currentSettings[field.key] !== undefined
+                              ? currentSettings[field.key]
+                              : field.default;
+                          const fieldType = String(field.type || "text").toLowerCase();
+
+                          if (fieldType === "toggle" || fieldType === "boolean") {
+                            return (
+                              <label
+                                key={field.key}
+                                className="flex items-center justify-between text-xs cursor-pointer"
+                              >
+                                <span className="text-[var(--ft-text)]">
+                                  {field.label || field.key}
+                                </span>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(val)}
+                                  onChange={(e) =>
+                                    setSetting(field.key, e.target.checked)
+                                  }
+                                  className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                                />
+                              </label>
+                            );
+                          }
+
+                          if (fieldType === "select" && Array.isArray(field.options)) {
+                            return (
+                              <label key={field.key} className="flex flex-col gap-1">
+                                <span className="text-[11px] text-[var(--ft-muted)]">
+                                  {field.label || field.key}
+                                </span>
+                                <select
+                                  value={val ?? ""}
+                                  onChange={(e) =>
+                                    setSetting(field.key, e.target.value)
+                                  }
+                                  className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] text-xs outline-none focus:border-[var(--ft-accent)]"
+                                >
+                                  {field.options.map((opt) => {
+                                    const optVal =
+                                      typeof opt === "object" ? opt.value : opt;
+                                    const optLabel =
+                                      typeof opt === "object"
+                                        ? opt.label || opt.value
+                                        : opt;
+                                    return (
+                                      <option
+                                        key={String(optVal)}
+                                        value={optVal}
+                                        className="bg-zinc-900 text-white"
+                                      >
+                                        {optLabel}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                              </label>
+                            );
+                          }
+
+                          if (fieldType === "range") {
+                            return (
+                              <label key={field.key} className="flex flex-col gap-1">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-[var(--ft-muted)]">
+                                    {field.label || field.key}
+                                  </span>
+                                  <span className="font-mono text-[var(--ft-text)]">
+                                    {val ?? 0}
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={field.min ?? 0}
+                                  max={field.max ?? 100}
+                                  step={field.step ?? 1}
+                                  value={Number(val ?? field.min ?? 0)}
+                                  onChange={(e) =>
+                                    setSetting(field.key, Number(e.target.value))
+                                  }
+                                  className="accent-[var(--ft-accent)] cursor-pointer"
+                                />
+                              </label>
+                            );
+                          }
+
+                          if (fieldType === "color") {
+                            return (
+                              <label
+                                key={field.key}
+                                className="flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="text-[var(--ft-muted)]">
+                                  {field.label || field.key}
+                                </span>
+                                <input
+                                  type="color"
+                                  value={val || "#ffffff"}
+                                  onChange={(e) =>
+                                    setSetting(field.key, e.target.value)
+                                  }
+                                  className="w-8 h-6 rounded border border-[var(--ft-border)] bg-transparent cursor-pointer"
+                                />
+                              </label>
+                            );
+                          }
+
+                          return (
+                            <label key={field.key} className="flex flex-col gap-1">
+                              <span className="text-[11px] text-[var(--ft-muted)]">
+                                {field.label || field.key}
+                              </span>
+                              <input
+                                type={
+                                  fieldType === "number"
+                                    ? "number"
+                                    : fieldType === "url"
+                                      ? "url"
+                                      : "text"
+                                }
+                                min={field.min}
+                                max={field.max}
+                                step={field.step}
+                                value={val ?? ""}
+                                onChange={(e) =>
+                                  setSetting(
+                                    field.key,
+                                    fieldType === "number"
+                                      ? Number(e.target.value)
+                                      : e.target.value,
+                                  )
+                                }
+                                className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] text-xs outline-none focus:border-[var(--ft-accent)]"
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenDevWidgets?.()}
+                      className="ft-pressable py-1.5 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-[var(--ft-border)] text-[11px] font-medium cursor-pointer"
+                    >
+                      Widget Library
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateWidget(activeWidget.id, { customData: {} })
+                      }
+                      className="ft-pressable py-1.5 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-[var(--ft-border)] text-[11px] font-medium cursor-pointer"
+                    >
+                      Reset Data
+                    </button>
                   </div>
                 </div>
               )}

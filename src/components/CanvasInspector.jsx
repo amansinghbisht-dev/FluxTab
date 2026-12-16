@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   Check,
+  Code2,
   CopyPlus,
   Download,
   ImagePlus,
@@ -29,7 +30,7 @@ const TIME_GRID_OPTIONS = [
   { value: 24, label: "24px" },
 ];
 
-const CanvasInspector = () => {
+const CanvasInspector = ({ onOpenDevWidgets }) => {
   const {
     theme,
     setTheme,
@@ -48,6 +49,7 @@ const CanvasInspector = () => {
     applyStarterPreset,
     exportWorkspace,
     importWorkspace,
+    installedWidgets,
   } = useDashboard();
 
   const fileInputRef = useRef(null);
@@ -875,6 +877,25 @@ const CanvasInspector = () => {
                 </div>
               ))}
             </div>
+          </div>
+
+          <div className="pt-2 border-t border-[var(--ft-border)] flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-[var(--ft-muted)]">
+              Developer & Custom Widgets
+            </span>
+            <button
+              type="button"
+              onClick={() => onOpenDevWidgets?.()}
+              className="ft-pressable w-full flex items-center justify-between py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-[var(--ft-border)] text-xs font-medium cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Code2 className="w-3.5 h-3.5 text-[var(--ft-accent)]" />
+                Manage Imported Widgets
+              </span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-[var(--ft-muted)]">
+                {installedWidgets.length} installed
+              </span>
+            </button>
           </div>
         </div>
       )}

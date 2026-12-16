@@ -5,6 +5,7 @@ import EditInspector from "./EditInspector";
 import ContextMenu from "./ContextMenu";
 import SnapGuides from "./SnapGuides";
 import QuickPalette from "./QuickPalette";
+import DeveloperWidgetsModal from "./DeveloperWidgetsModal";
 import { useDashboard } from "../context/useDashboard";
 import { resolveThemeTokens } from "../utils/themeEngine";
 import {
@@ -43,6 +44,7 @@ const WorkBoard = () => {
   const [contextMenu, setContextMenu] = useState(null);
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isDevModalOpen, setIsDevModalOpen] = useState(false);
   const [activeGuides, setActiveGuides] = useState({ x: [], y: [] });
 
   const resolvedTheme = resolveThemeTokens(theme);
@@ -68,6 +70,10 @@ const WorkBoard = () => {
         }
         if (isLinkDialogOpen) {
           setIsLinkDialogOpen(false);
+          return;
+        }
+        if (isDevModalOpen) {
+          setIsDevModalOpen(false);
           return;
         }
         if (uiMode !== "default") {
@@ -100,6 +106,8 @@ const WorkBoard = () => {
 
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
+      if (isPaletteOpen || isDevModalOpen || isLinkDialogOpen) return;
+
       if (e.key === "/") {
         const searchInput = document.querySelector(
           '[data-fluxtab-search-input="true"]',
@@ -108,7 +116,7 @@ const WorkBoard = () => {
           e.preventDefault();
           searchInput.focus();
         }
-      } else if (e.key.toLowerCase() === "e" && !isPaletteOpen) {
+      } else if (e.key.toLowerCase() === "e") {
         e.preventDefault();
         if (uiMode === "edit") {
           setUiMode("default");
@@ -129,6 +137,7 @@ const WorkBoard = () => {
     setSelectedWidget,
     isPaletteOpen,
     isLinkDialogOpen,
+    isDevModalOpen,
     profiles,
     switchProfile,
   ]);
@@ -432,7 +441,7 @@ const WorkBoard = () => {
         return element;
       })}
 
-      <EditInspector />
+      <EditInspector onOpenDevWidgets={() => setIsDevModalOpen(true)} />
       <ContextMenu
         menu={contextMenu}
         onClose={() => setContextMenu(null)}
@@ -442,11 +451,17 @@ const WorkBoard = () => {
         isOpen={isPaletteOpen}
         onClose={() => setIsPaletteOpen(false)}
         onOpenAddLink={() => setIsLinkDialogOpen(true)}
+        onOpenDevWidgets={() => setIsDevModalOpen(true)}
+      />
+      <DeveloperWidgetsModal
+        isOpen={isDevModalOpen}
+        onClose={() => setIsDevModalOpen(false)}
       />
       <DefaultMenu
         isLinkDialogOpen={isLinkDialogOpen}
         setIsLinkDialogOpen={setIsLinkDialogOpen}
         onOpenPalette={() => setIsPaletteOpen(true)}
+        onOpenDevWidgets={() => setIsDevModalOpen(true)}
       />
 
       {isDrawing && drawBox && (

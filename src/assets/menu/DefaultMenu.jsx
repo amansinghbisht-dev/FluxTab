@@ -12,6 +12,7 @@ const DefaultMenu = ({
   isLinkDialogOpen = false,
   setIsLinkDialogOpen,
   onOpenPalette,
+  onOpenDevWidgets,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
@@ -38,6 +39,14 @@ const DefaultMenu = ({
       setIsLinkDialogOpen?.(true);
       setUiMode("default");
       setSelectedWidget(null);
+      return;
+    }
+
+    if (opt.placementMode === "developer") {
+      setIsAddMenuOpen(false);
+      setIsProfileMenuOpen(false);
+      setIsOpen(false);
+      onOpenDevWidgets?.();
       return;
     }
 
