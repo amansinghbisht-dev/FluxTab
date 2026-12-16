@@ -61,10 +61,8 @@ const WidgetFrame = ({
       } ${isFrameless && isEditing ? "ft-edit-frameless-outline" : ""} ${className}`}
     >
       {isFrameless ? (
-        framelessHoverActions && (
-          <div
-            className="ft-frameless-chrome absolute top-1.5 left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none"
-          >
+        framelessHoverActions ? (
+          <div className="ft-frameless-chrome absolute top-1.5 left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none">
             <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-[10px] text-white/85 cursor-grab active:cursor-grabbing max-w-[60%]">
               {Icon && <Icon className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />}
               {isRenamingTitle ? (
@@ -102,6 +100,12 @@ const WidgetFrame = ({
               <div className="pointer-events-auto no-drag">{headerRight}</div>
             )}
           </div>
+        ) : (
+          headerRight && (
+            <div className="ft-frameless-chrome absolute top-1.5 right-2 z-20 pointer-events-auto no-drag">
+              {headerRight}
+            </div>
+          )
         )
       ) : header.showHeader ? (
         <div

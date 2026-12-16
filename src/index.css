@@ -84,6 +84,54 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.ft-3d-stage {
+  perspective: 900px;
+}
+
+.ft-3d-card {
+  transform-style: preserve-3d;
+  transition: transform 220ms var(--ease-out);
+}
+
+.ft-flip-digit {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.04) 49.5%,
+    rgba(0, 0, 0, 0.28) 50%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  border: 1px solid var(--ft-border);
+  box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.45);
+}
+
+.ft-flip-digit::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+[data-theme-mode="light"] .ft-flip-digit {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(241, 245, 249, 0.85) 49.5%,
+    rgba(226, 232, 240, 0.95) 50%,
+    rgba(248, 250, 252, 0.9) 100%
+  );
+  box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.2);
+}
+
+[data-theme-mode="light"] .ft-flip-digit::after {
+  background: rgba(15, 23, 42, 0.14);
+}
+
 .ft-inspector-shell {
   background-color: var(--ft-inspector-bg);
   border: 1px solid var(--ft-border);
