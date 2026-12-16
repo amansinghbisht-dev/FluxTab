@@ -27,6 +27,7 @@ const WorkBoard = () => {
     setWidgets,
     setSelectedWidget,
     theme,
+    resolvedWallpaperDataUrl,
     settings,
     profiles,
     switchProfile,
@@ -223,7 +224,7 @@ const WorkBoard = () => {
     return "cursor-crosshair";
   };
 
-  const activeWallpaper = theme.wallpaperDataUrl || theme.wallpaperUrl || "";
+  const activeWallpaper = resolvedWallpaperDataUrl || theme.wallpaperUrl || "";
   const wallpaperFit = theme.wallpaperFit || "cover";
   const wallpaperBlur = theme.wallpaperBlur ?? 0;
   const wallpaperZoom = theme.wallpaperZoom ?? 1;

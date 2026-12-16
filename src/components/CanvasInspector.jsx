@@ -33,6 +33,8 @@ const CanvasInspector = () => {
   const {
     theme,
     setTheme,
+    resolvedWallpaperDataUrl,
+    saveCustomWallpaper,
     resetTheme,
     settings,
     setSettings,
@@ -75,13 +77,7 @@ const CanvasInspector = () => {
     try {
       const dataUrl = await processWallpaperFile(file);
       const palette = await extractPaletteFromImage(dataUrl);
-      setTheme((prev) => ({
-        ...prev,
-        wallpaperDataUrl: dataUrl,
-        wallpaperUrl: "",
-        extractedPalette: palette,
-        accentOverride: "",
-      }));
+      await saveCustomWallpaper(dataUrl, palette);
       setWallpaperUrlInput("");
     } catch (err) {
       setUploadError(err.message || "Failed to process wallpaper.");
@@ -98,6 +94,7 @@ const CanvasInspector = () => {
     setUploadError("");
     setTheme((prev) => ({
       ...prev,
+      wallpaperId: "",
       wallpaperUrl: url,
       wallpaperDataUrl: "",
       extractedPalette: null,
@@ -140,7 +137,7 @@ const CanvasInspector = () => {
   };
 
   const hasCustomWallpaper = Boolean(
-    theme.wallpaperDataUrl || theme.wallpaperUrl,
+    resolvedWallpaperDataUrl || theme.wallpaperId || theme.wallpaperUrl,
   );
 
   return (
@@ -234,6 +231,7 @@ const CanvasInspector = () => {
                         ...prev,
                         presetId: preset.id,
                         mode: "auto",
+                        wallpaperId: "",
                         wallpaperDataUrl: "",
                         wallpaperUrl: "",
                         extractedPalette: null,
@@ -387,6 +385,7 @@ const CanvasInspector = () => {
                   onClick={() => {
                     setTheme((prev) => ({
                       ...prev,
+                      wallpaperId: "",
                       wallpaperDataUrl: "",
                       wallpaperUrl: "",
                       extractedPalette: null,
@@ -417,7 +416,7 @@ const CanvasInspector = () => {
               <ImagePlus className="w-4 h-4 text-[var(--ft-accent)]" />
               {isProcessing
                 ? "Extracting palette..."
-                : theme.wallpaperDataUrl
+                : resolvedWallpaperDataUrl || theme.wallpaperId
                   ? "Replace uploaded image"
                   : "Upload image (auto-themes UI)"}
             </button>

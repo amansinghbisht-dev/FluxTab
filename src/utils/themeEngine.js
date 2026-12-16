@@ -100,6 +100,7 @@ export const WALLPAPER_PRESETS = [
 export const DEFAULT_THEME = {
   presetId: "obsidian",
   mode: "auto", // "auto" | "dark" | "light"
+  wallpaperId: "",
   wallpaperDataUrl: "",
   wallpaperUrl: "",
   wallpaperFit: "cover", // "cover" | "contain" | "center"
@@ -318,7 +319,7 @@ export function resolveThemeTokens(theme) {
     WALLPAPER_PRESETS[0];
 
   const hasCustomWallpaper = Boolean(
-    theme.wallpaperDataUrl || theme.wallpaperUrl,
+    theme.wallpaperId || theme.wallpaperDataUrl || theme.wallpaperUrl,
   );
 
   const isLight =

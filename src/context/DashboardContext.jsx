@@ -8,11 +8,19 @@ import { pickSharedGlassStyle } from "../utils/widgetStyles";
 import {
   computeAnchorFromPosition,
   createDefaultSearchbarWidget,
+  findOpenSpot,
   getWidgetBounds,
   inferInitialAnchor,
   normalizeWidgetId,
   resolveAnchoredPosition,
 } from "../utils/layoutHelpers";
+import {
+  getWallpaperBlob,
+  listInstalledWidgets,
+  removeInstalledWidget,
+  saveInstalledWidget,
+  saveWallpaperBlob,
+} from "../utils/fluxStorage";
 
 const DEFAULT_SEARCH_ENGINES = [
   {
@@ -185,6 +193,7 @@ function getInitialWorkspaceState() {
         theme: legacyTheme,
       },
     ],
+    activeId: "default",
     activeProfileId: "default",
   };
 }
@@ -197,6 +206,9 @@ export function DashboardProvider({ children }) {
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
   const widgets = activeProfile.widgets;
   const theme = activeProfile.theme;
+
+  const [installedWidgets, setInstalledWidgets] = useState([]);
+  const [wallpaperCache, setWallpaperCache] = useState({});
 
   const [selectedWidget, setSelectedWidget] = useState(null);
   const [uiMode, setUiMode] = useState("default");
@@ -221,6 +233,63 @@ export function DashboardProvider({ children }) {
     const saved = readStorage("fluxtab_defaultEngine", "b");
     return typeof saved === "string" && saved ? saved : "b";
   });
+
+  // Hydrate installed custom widgets & IndexedDB wallpapers on mount, and migrate inline wallpapers
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const list = await listInstalledWidgets();
+      if (!cancelled) setInstalledWidgets(list);
+
+      const loadedMap = {};
+      const migratedIds = {};
+
+      for (const p of profiles) {
+        const wpId = p.theme?.wallpaperId;
+        const inlineUrl = p.theme?.wallpaperDataUrl;
+        if (inlineUrl && !wpId) {
+          const newWpId = makeId("wp");
+          await saveWallpaperBlob(newWpId, inlineUrl);
+          loadedMap[newWpId] = inlineUrl;
+          migratedIds[p.id] = newWpId;
+        } else if (wpId) {
+          const blob = await getWallpaperBlob(wpId);
+          if (blob) loadedMap[wpId] = blob;
+        }
+      }
+
+      if (cancelled) return;
+      if (Object.keys(loadedMap).length > 0) {
+        setWallpaperCache((prev) => ({ ...prev, ...loadedMap }));
+      }
+      if (Object.keys(migratedIds).length > 0) {
+        setWorkspace((ws) => ({
+          ...ws,
+          profiles: ws.profiles.map((p) =>
+            migratedIds[p.id]
+              ? {
+                  ...p,
+                  theme: {
+                    ...p.theme,
+                    wallpaperId: migratedIds[p.id],
+                    wallpaperDataUrl: "",
+                  },
+                }
+              : p,
+          ),
+        }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only run once on initial hydration
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const resolvedWallpaperDataUrl =
+    theme.wallpaperDataUrl ||
+    (theme.wallpaperId ? wallpaperCache[theme.wallpaperId] || "" : "");
 
   const historyRef = useRef({
     past: [],
@@ -314,7 +383,13 @@ export function DashboardProvider({ children }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem("fluxtab_profiles", JSON.stringify(profiles));
+      // Strip any transient wallpaperDataUrl if wallpaperId is set so localStorage stays compact
+      const compactProfiles = profiles.map((p) =>
+        p.theme?.wallpaperId && p.theme?.wallpaperDataUrl
+          ? { ...p, theme: { ...p.theme, wallpaperDataUrl: "" } }
+          : p,
+      );
+      localStorage.setItem("fluxtab_profiles", JSON.stringify(compactProfiles));
       localStorage.setItem(
         "fluxtab_activeProfileId",
         JSON.stringify(activeProfileId),
@@ -358,9 +433,13 @@ export function DashboardProvider({ children }) {
   useEffect(() => {
     applyThemeToDocument(theme);
     try {
-      localStorage.setItem("fluxtab_theme", JSON.stringify(theme));
+      const compactTheme =
+        theme.wallpaperId && theme.wallpaperDataUrl
+          ? { ...theme, wallpaperDataUrl: "" }
+          : theme;
+      localStorage.setItem("fluxtab_theme", JSON.stringify(compactTheme));
     } catch {
-      // Ignore quota errors (e.g. oversized wallpaper)
+      // Ignore quota errors
     }
   }, [theme]);
 
@@ -408,6 +487,24 @@ export function DashboardProvider({ children }) {
       };
     });
   }, []);
+
+  const saveCustomWallpaper = useCallback(
+    async (dataUrl, extractedPalette) => {
+      const wpId = makeId("wp");
+      await saveWallpaperBlob(wpId, dataUrl);
+      setWallpaperCache((prev) => ({ ...prev, [wpId]: dataUrl }));
+      setTheme((prev) => ({
+        ...prev,
+        wallpaperId: wpId,
+        wallpaperDataUrl: "",
+        wallpaperUrl: "",
+        extractedPalette,
+        accentOverride: "",
+      }));
+      return wpId;
+    },
+    [setTheme],
+  );
 
   const resetTheme = useCallback(() => {
     setTheme(DEFAULT_THEME);
@@ -558,6 +655,69 @@ export function DashboardProvider({ children }) {
     [setWidgets],
   );
 
+  // Custom / Developer Widget Actions
+  const installCustomWidget = useCallback(async (bundle) => {
+    const saved = await saveInstalledWidget(bundle);
+    setInstalledWidgets((prev) => {
+      const filtered = prev.filter((item) => item.id !== saved.id);
+      return [...filtered, saved];
+    });
+    return saved;
+  }, []);
+
+  const uninstallCustomWidget = useCallback(async (bundleId) => {
+    await removeInstalledWidget(bundleId);
+    setInstalledWidgets((prev) => prev.filter((item) => item.id !== bundleId));
+  }, []);
+
+  const spawnCustomWidget = useCallback(
+    (config) => {
+      const id = makeId("custom");
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+      const w = config?.defaultSize?.w || 280;
+      const h = config?.defaultSize?.h || 200;
+      const spot = findOpenSpot(
+        widgets,
+        w,
+        h,
+        Math.round((vw - w) / 2),
+        Math.round((vh - h) / 2),
+      );
+      setWidgets((prev) => [
+        ...prev,
+        {
+          id,
+          type: "custom",
+          bundleId: config.bundleId || "",
+          devUrl: config.devUrl || "",
+          title: config.name || "",
+          w,
+          h,
+          x: spot.x,
+          y: spot.y,
+          anchor: computeAnchorFromPosition(spot.x, spot.y, w, h, null, vw, vh),
+          customSettings: {},
+          customData: {},
+        },
+      ]);
+      return id;
+    },
+    [setWidgets, widgets],
+  );
+
+  const bundleDevWidget = useCallback(
+    async (widgetId, bundle) => {
+      await installCustomWidget(bundle);
+      updateWidget(widgetId, {
+        bundleId: bundle.id,
+        devUrl: "",
+        title: bundle.name,
+      });
+    },
+    [installCustomWidget, updateWidget],
+  );
+
   const switchProfile = useCallback(
     (profileId) => {
       historyRef.current = { past: [], future: [] };
@@ -697,13 +857,22 @@ export function DashboardProvider({ children }) {
       typeof window !== "undefined"
         ? { w: window.innerWidth, h: window.innerHeight }
         : { w: 1280, h: 720 };
+    const portableProfiles = profiles.map((p) => ({
+      ...p,
+      theme: {
+        ...p.theme,
+        wallpaperDataUrl:
+          p.theme?.wallpaperDataUrl ||
+          (p.theme?.wallpaperId ? wallpaperCache[p.theme.wallpaperId] || "" : ""),
+      },
+    }));
     return JSON.stringify(
       {
         version: 2,
         exportedAt: new Date().toISOString(),
         exportedViewport,
         activeProfileId,
-        profiles,
+        profiles: portableProfiles,
         searchEngines,
         defaultEngine,
         settings,
@@ -711,7 +880,7 @@ export function DashboardProvider({ children }) {
       null,
       2,
     );
-  }, [activeProfileId, profiles, searchEngines, defaultEngine, settings]);
+  }, [activeProfileId, profiles, wallpaperCache, searchEngines, defaultEngine, settings]);
 
   const importWorkspace = useCallback(
     (jsonString) => {
@@ -721,16 +890,29 @@ export function DashboardProvider({ children }) {
       }
 
       const exportedViewport = parsed.exportedViewport || null;
+      const newCache = {};
+
+      const offloadThemeWallpaper = (rawTheme) => {
+        const merged =
+          rawTheme && typeof rawTheme === "object"
+            ? { ...DEFAULT_THEME, ...rawTheme }
+            : { ...DEFAULT_THEME };
+        if (merged.wallpaperDataUrl) {
+          const wpId = merged.wallpaperId || makeId("wp");
+          newCache[wpId] = merged.wallpaperDataUrl;
+          saveWallpaperBlob(wpId, merged.wallpaperDataUrl);
+          merged.wallpaperId = wpId;
+          merged.wallpaperDataUrl = "";
+        }
+        return merged;
+      };
 
       if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
         const importedProfiles = parsed.profiles.map((p) => ({
           id: p.id || makeId("profile"),
           name: p.name || "Imported",
           widgets: normalizeWidgets(p.widgets, exportedViewport),
-          theme:
-            p.theme && typeof p.theme === "object"
-              ? { ...DEFAULT_THEME, ...p.theme }
-              : { ...DEFAULT_THEME },
+          theme: offloadThemeWallpaper(p.theme),
         }));
         const nextActive =
           importedProfiles.find((p) => p.id === parsed.activeProfileId) ||
@@ -740,10 +922,7 @@ export function DashboardProvider({ children }) {
           activeProfileId: nextActive.id,
         });
       } else if (Array.isArray(parsed.widgets)) {
-        const importedTheme =
-          parsed.theme && typeof parsed.theme === "object"
-            ? { ...DEFAULT_THEME, ...parsed.theme }
-            : theme;
+        const importedTheme = offloadThemeWallpaper(parsed.theme);
         const nextWidgets = normalizeWidgets(parsed.widgets, exportedViewport);
         setWorkspace((ws) => ({
           ...ws,
@@ -755,6 +934,10 @@ export function DashboardProvider({ children }) {
         }));
       } else {
         throw new Error("Workspace file missing widgets or profiles.");
+      }
+
+      if (Object.keys(newCache).length > 0) {
+        setWallpaperCache((prev) => ({ ...prev, ...newCache }));
       }
 
       if (Array.isArray(parsed.searchEngines) && parsed.searchEngines.length) {
@@ -769,7 +952,7 @@ export function DashboardProvider({ children }) {
       historyRef.current = { past: [], future: [] };
       syncHistoryFlags();
     },
-    [syncHistoryFlags, theme],
+    [syncHistoryFlags],
   );
 
   return (
@@ -791,6 +974,8 @@ export function DashboardProvider({ children }) {
         setDefaultEngine,
         theme,
         setTheme,
+        resolvedWallpaperDataUrl,
+        saveCustomWallpaper,
         resetTheme,
         selectedWidget,
         setSelectedWidget,
@@ -806,6 +991,11 @@ export function DashboardProvider({ children }) {
         applyStarterPreset,
         exportWorkspace,
         importWorkspace,
+        installedWidgets,
+        installCustomWidget,
+        uninstallCustomWidget,
+        spawnCustomWidget,
+        bundleDevWidget,
         undo,
         redo,
         canUndo: historyMeta.canUndo,
