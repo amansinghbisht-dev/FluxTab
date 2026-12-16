@@ -20,6 +20,7 @@ import {
   processWallpaperFile,
   resolveThemeTokens,
 } from "../utils/themeEngine";
+import { STARTER_PRESETS } from "../constants/starterPresets";
 
 const TIME_GRID_OPTIONS = [
   { value: 0, label: "Free" },
@@ -42,6 +43,7 @@ const CanvasInspector = () => {
     renameProfile,
     deleteProfile,
     resetActiveWorkspace,
+    applyStarterPreset,
     exportWorkspace,
     importWorkspace,
   } = useDashboard();
@@ -830,6 +832,50 @@ const CanvasInspector = () => {
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Current Workspace
             </button>
+          </div>
+
+          {/* Starter Layout Presets */}
+          <div className="border-t border-[var(--ft-border)] pt-3 flex flex-col gap-2">
+            <span className="text-xs font-medium text-[var(--ft-muted)]">
+              Starter Layout Presets
+            </span>
+            <div className="flex flex-col gap-2">
+              {STARTER_PRESETS.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="p-2.5 rounded-xl bg-white/5 border border-[var(--ft-border)] flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--ft-text)] truncate">
+                      {preset.name}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => applyStarterPreset(preset, false)}
+                        className="ft-pressable px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-medium cursor-pointer"
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyStarterPreset(preset, true)}
+                        className="ft-pressable px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer"
+                        style={{
+                          backgroundColor: "var(--ft-accent)",
+                          color: "var(--ft-accent-fg)",
+                        }}
+                      >
+                        + Profile
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[var(--ft-muted)] leading-snug">
+                    {preset.description}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

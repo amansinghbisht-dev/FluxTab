@@ -12,6 +12,7 @@ import {
 import { useDashboard } from "../context/useDashboard";
 import { WIDGET_ADD_OPTIONS } from "../registry/widgetRegistry";
 import { CONTAINER_MODES } from "../utils/widgetStyles";
+import { STARTER_PRESETS } from "../constants/starterPresets";
 import { findOpenSpot, normalizeWidgetId } from "../utils/layoutHelpers";
 
 const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
@@ -25,6 +26,7 @@ const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
     widgets,
     setWidgets,
     applyStyleToAllWidgets,
+    applyStarterPreset,
     undo,
     canUndo,
   } = useDashboard();
@@ -154,9 +156,20 @@ const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
       });
     });
 
+    STARTER_PRESETS.forEach((preset) => {
+      items.push({
+        id: `preset-${preset.id}`,
+        group: "Starter Preset",
+        label: `Open Preset: ${preset.name}`,
+        icon: Layers,
+        run: () => applyStarterPreset(preset, true),
+      });
+    });
+
     return items;
   }, [
     activeProfileId,
+    applyStarterPreset,
     applyStyleToAllWidgets,
     canUndo,
     onOpenAddLink,

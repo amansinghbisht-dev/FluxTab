@@ -23,7 +23,11 @@ import {
   CONTAINER_MODES,
   resolveWidgetStyleConfig,
 } from "../utils/widgetStyles";
-import { computeAnchorFromPosition, getWidgetBounds } from "../utils/layoutHelpers";
+import {
+  computeAnchorFromPosition,
+  getWidgetBounds,
+  normalizeWidgetId,
+} from "../utils/layoutHelpers";
 import { LINK_LUCIDE_ICONS } from "../constants/linkIcons";
 import CanvasInspector from "./CanvasInspector";
 
@@ -100,6 +104,8 @@ const EditInspector = () => {
 
   const [editingEngineSnippet, setEditingEngineSnippet] = useState(null);
   const [editEngineDraft, setEditEngineDraft] = useState(null);
+  const [newDockLabel, setNewDockLabel] = useState("");
+  const [newDockUrl, setNewDockUrl] = useState("");
 
   if (uiMode !== "edit") return null;
 
@@ -341,6 +347,74 @@ const EditInspector = () => {
 
               {activeWidget.type === "notepad" && (
                 <div className="flex flex-col gap-3">
+                  <div>
+                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                      Notepad Style
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: "glass", label: "Glass Pad" },
+                        { id: "sticky", label: "Sticky Note" },
+                        { id: "markdown", label: "Markdown" },
+                        { id: "code", label: "Code" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateWidget(activeWidget.id, {
+                              notepadStyle: opt.id,
+                            })
+                          }
+                          className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                            (activeWidget.notepadStyle || "glass") === opt.id
+                              ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                              : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {(activeWidget.notepadStyle || "glass") === "sticky" && (
+                    <div>
+                      <span className="text-xs text-[var(--ft-muted)] block mb-1.5">
+                        Sticky Paper Tint
+                      </span>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[
+                          { id: "amber", label: "Amber", hex: "#fef08a" },
+                          { id: "mint", label: "Mint", hex: "#bbf7d0" },
+                          { id: "sky", label: "Sky", hex: "#bae6fd" },
+                          { id: "rose", label: "Rose", hex: "#fecdd3" },
+                        ].map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() =>
+                              updateWidget(activeWidget.id, {
+                                stickyColor: t.id,
+                              })
+                            }
+                            className={`ft-pressable py-1.5 px-2 rounded-lg text-[11px] font-medium border cursor-pointer flex items-center justify-center gap-1 ${
+                              (activeWidget.stickyColor || "amber") === t.id
+                                ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                                : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                            }`}
+                          >
+                            <span
+                              className="w-2.5 h-2.5 rounded-full"
+                              style={{ backgroundColor: t.hex }}
+                            />
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <label className="flex items-center justify-between text-xs cursor-pointer">
                     <span className="text-[var(--ft-muted)]">
                       Fixed Height (Scrollable)
@@ -417,7 +491,38 @@ const EditInspector = () => {
               )}
 
               {activeWidget.type === "checklist" && (
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-3">
+                  <div>
+                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                      Checklist Style
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: "list", label: "Standard List" },
+                        { id: "compact", label: "Compact" },
+                        { id: "habit", label: "Habit Grid" },
+                        { id: "split", label: "Todo / Done" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateWidget(activeWidget.id, {
+                              checklistStyle: opt.id,
+                            })
+                          }
+                          className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                            (activeWidget.checklistStyle || "list") === opt.id
+                              ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                              : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <label className="flex items-center justify-between text-xs cursor-pointer">
                     <span className="text-[var(--ft-muted)]">
                       Hide Completed Tasks
@@ -474,22 +579,21 @@ const EditInspector = () => {
 
                   <div>
                     <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
-                      Icon Source
+                      Link Style
                     </span>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {[
-                        { id: "favicon", label: "Favicon" },
-                        { id: "emoji", label: "Emoji" },
-                        { id: "lucide", label: "Symbol" },
+                        { id: "tile", label: "Icon Tile" },
+                        { id: "text", label: "Minimal Text" },
                       ].map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() =>
-                            updateWidget(activeWidget.id, { iconType: opt.id })
+                            updateWidget(activeWidget.id, { linkStyle: opt.id })
                           }
                           className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                            (activeWidget.iconType || "favicon") === opt.id
+                            (activeWidget.linkStyle || "tile") === opt.id
                               ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
                               : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
                           }`}
@@ -500,93 +604,133 @@ const EditInspector = () => {
                     </div>
                   </div>
 
-                  {activeWidget.iconType === "emoji" && (
-                    <label className="flex flex-col gap-1">
-                      <span className="text-xs text-[var(--ft-muted)]">
-                        Emoji or Character
-                      </span>
-                      <input
-                        type="text"
-                        maxLength={4}
-                        placeholder="🚀"
-                        value={activeWidget.iconValue || ""}
-                        onChange={(e) =>
-                          updateWidget(activeWidget.id, {
-                            iconValue: e.target.value,
-                          })
-                        }
-                        className="w-full px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-sm"
-                      />
-                    </label>
-                  )}
+                  {(activeWidget.linkStyle || "tile") !== "text" && (
+                    <>
+                      <div>
+                        <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                          Icon Source
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { id: "favicon", label: "Favicon" },
+                            { id: "emoji", label: "Emoji" },
+                            { id: "lucide", label: "Symbol" },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                updateWidget(activeWidget.id, {
+                                  iconType: opt.id,
+                                })
+                              }
+                              className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                                (activeWidget.iconType || "favicon") === opt.id
+                                  ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                                  : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
-                  {activeWidget.iconType === "lucide" && (
-                    <div className="grid grid-cols-6 gap-1.5">
-                      {LINK_LUCIDE_ICONS.map(({ id, label, Icon }) => {
-                        const active =
-                          (activeWidget.iconValue || "Globe") === id;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            title={label}
-                            onClick={() =>
-                              updateWidget(activeWidget.id, { iconValue: id })
+                      {activeWidget.iconType === "emoji" && (
+                        <label className="flex flex-col gap-1">
+                          <span className="text-xs text-[var(--ft-muted)]">
+                            Emoji or Character
+                          </span>
+                          <input
+                            type="text"
+                            maxLength={4}
+                            placeholder="🚀"
+                            value={activeWidget.iconValue || ""}
+                            onChange={(e) =>
+                              updateWidget(activeWidget.id, {
+                                iconValue: e.target.value,
+                              })
                             }
-                            className={`ft-pressable h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                              active
-                                ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                                : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                            className="w-full px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-sm"
+                          />
+                        </label>
+                      )}
 
-                  <div>
-                    <span className="text-xs text-[var(--ft-muted)] block mb-1.5">
-                      Tile Shape
-                    </span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {[
-                        { id: "rounded", label: "Rounded" },
-                        { id: "circle", label: "Circle" },
-                        { id: "square", label: "Square" },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            updateWidget(activeWidget.id, { tileShape: opt.id })
+                      {activeWidget.iconType === "lucide" && (
+                        <div className="grid grid-cols-6 gap-1.5">
+                          {LINK_LUCIDE_ICONS.map(({ id, label, Icon }) => {
+                            const active =
+                              (activeWidget.iconValue || "Globe") === id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                title={label}
+                                onClick={() =>
+                                  updateWidget(activeWidget.id, {
+                                    iconValue: id,
+                                  })
+                                }
+                                className={`ft-pressable h-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                                  active
+                                    ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+                                    : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                                }`}
+                              >
+                                <Icon className="w-4 h-4" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div>
+                        <span className="text-xs text-[var(--ft-muted)] block mb-1.5">
+                          Tile Shape
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { id: "rounded", label: "Rounded" },
+                            { id: "circle", label: "Circle" },
+                            { id: "square", label: "Square" },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                updateWidget(activeWidget.id, {
+                                  tileShape: opt.id,
+                                })
+                              }
+                              className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                                (activeWidget.tileShape || "rounded") === opt.id
+                                  ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                                  : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <label className="flex items-center justify-between text-xs cursor-pointer">
+                        <span className="text-[var(--ft-muted)]">
+                          Show Label
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={activeWidget.showLabel !== false}
+                          onChange={(e) =>
+                            updateWidget(activeWidget.id, {
+                              showLabel: e.target.checked,
+                            })
                           }
-                          className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                            (activeWidget.tileShape || "rounded") === opt.id
-                              ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
-                              : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <label className="flex items-center justify-between text-xs cursor-pointer">
-                    <span className="text-[var(--ft-muted)]">Show Label</span>
-                    <input
-                      type="checkbox"
-                      checked={activeWidget.showLabel !== false}
-                      onChange={(e) =>
-                        updateWidget(activeWidget.id, {
-                          showLabel: e.target.checked,
-                        })
-                      }
-                      className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
-                    />
-                  </label>
+                          className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                        />
+                      </label>
+                    </>
+                  )}
 
                   <label className="flex items-center justify-between text-xs cursor-pointer">
                     <span className="text-[var(--ft-muted)]">
@@ -606,8 +750,238 @@ const EditInspector = () => {
                 </div>
               )}
 
+              {activeWidget.type === "dock" && (
+                <div className="flex flex-col gap-3">
+                  <div>
+                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                      Dock Orientation
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: "horizontal", label: "Horizontal" },
+                        { id: "vertical", label: "Vertical" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateWidget(activeWidget.id, {
+                              orientation: opt.id,
+                            })
+                          }
+                          className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                            (activeWidget.orientation || "horizontal") ===
+                            opt.id
+                              ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                              : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="flex items-center justify-between text-xs cursor-pointer">
+                    <span className="text-[var(--ft-muted)]">Show Labels</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeWidget.showLabels)}
+                      onChange={(e) =>
+                        updateWidget(activeWidget.id, {
+                          showLabels: e.target.checked,
+                        })
+                      }
+                      className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between text-xs cursor-pointer">
+                    <span className="text-[var(--ft-muted)]">
+                      Hover Magnification
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={activeWidget.magnify !== false}
+                      onChange={(e) =>
+                        updateWidget(activeWidget.id, {
+                          magnify: e.target.checked,
+                        })
+                      }
+                      className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between text-xs cursor-pointer">
+                    <span className="text-[var(--ft-muted)]">
+                      Open in New Tab
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeWidget.openInNewTab)}
+                      onChange={(e) =>
+                        updateWidget(activeWidget.id, {
+                          openInNewTab: e.target.checked,
+                        })
+                      }
+                      className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                    />
+                  </label>
+
+                  <div className="border-t border-[var(--ft-border)] pt-3">
+                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-2">
+                      Dock Shortcuts ({(activeWidget.items || []).length})
+                    </span>
+                    <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto ft-scroll pr-1 mb-2.5">
+                      {(activeWidget.items || []).map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 text-xs"
+                        >
+                          <span className="truncate text-[var(--ft-text)]">
+                            {item.label || item.url}
+                          </span>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => {
+                                const copy = [...(activeWidget.items || [])];
+                                const [moved] = copy.splice(idx, 1);
+                                copy.splice(idx - 1, 0, moved);
+                                updateWidget(activeWidget.id, { items: copy });
+                              }}
+                              className="p-1 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                idx === (activeWidget.items || []).length - 1
+                              }
+                              onClick={() => {
+                                const copy = [...(activeWidget.items || [])];
+                                const [moved] = copy.splice(idx, 1);
+                                copy.splice(idx + 1, 0, moved);
+                                updateWidget(activeWidget.id, { items: copy });
+                              }}
+                              className="p-1 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateWidget(activeWidget.id, {
+                                  items: (activeWidget.items || []).filter(
+                                    (i) => i.id !== item.id,
+                                  ),
+                                })
+                              }
+                              className="p-1 text-[var(--ft-muted)] hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const raw = newDockUrl.trim();
+                        if (!raw) return;
+                        const normalized = /^https?:\/\//i.test(raw)
+                          ? raw
+                          : `https://${raw}`;
+                        updateWidget(activeWidget.id, {
+                          items: [
+                            ...(activeWidget.items || []),
+                            {
+                              id: normalizeWidgetId(null, "dock"),
+                              label: newDockLabel.trim() || raw,
+                              url: normalized,
+                              iconType: "favicon",
+                            },
+                          ],
+                        });
+                        setNewDockLabel("");
+                        setNewDockUrl("");
+                      }}
+                      className="flex flex-col gap-1.5 bg-white/5 p-2 rounded-xl border border-[var(--ft-border)]"
+                    >
+                      <input
+                        type="text"
+                        placeholder="Label (e.g. Figma)"
+                        value={newDockLabel}
+                        onChange={(e) => setNewDockLabel(e.target.value)}
+                        className="px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-xs outline-none focus:border-[var(--ft-accent)]"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="URL (https://figma.com)"
+                          value={newDockUrl}
+                          onChange={(e) => setNewDockUrl(e.target.value)}
+                          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-xs outline-none focus:border-[var(--ft-accent)]"
+                        />
+                        <button
+                          type="submit"
+                          className="ft-pressable px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: "var(--ft-accent)",
+                            color: "var(--ft-accent-fg)",
+                          }}
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
               {activeWidget.type === "searchbar" && (
                 <div className="flex flex-col gap-3">
+                  <div>
+                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                      Searchbar Style
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: "card", label: "Glass Card" },
+                        { id: "pill", label: "Pill" },
+                        { id: "underline", label: "Underline" },
+                        { id: "command", label: "Command Bar" },
+                      ].map((opt) => {
+                        const activeStyle =
+                          activeWidget.searchStyle ||
+                          (activeWidget.pillShape ? "pill" : "card");
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              updateWidget(activeWidget.id, {
+                                searchStyle: opt.id,
+                                pillShape: opt.id === "pill",
+                              })
+                            }
+                            className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                              activeStyle === opt.id
+                                ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                                : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <label className="flex flex-col gap-1">
                     <span className="text-xs font-medium text-[var(--ft-muted)]">
                       Default Search Engine
@@ -904,13 +1278,15 @@ const EditInspector = () => {
                     <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
                       3D Geometry
                     </span>
-                    <div className="grid grid-cols-5 gap-1">
+                    <div className="grid grid-cols-4 gap-1">
                       {[
                         { id: "crystal", label: "Prism" },
                         { id: "torus", label: "Knot" },
                         { id: "gyro", label: "Gyro" },
                         { id: "octa", label: "Octa" },
                         { id: "sphere", label: "Globe" },
+                        { id: "orb", label: "Orb" },
+                        { id: "shader", label: "Shader" },
                       ].map((shape) => {
                         const active =
                           (activeWidget.variant || "crystal") === shape.id;
@@ -936,35 +1312,38 @@ const EditInspector = () => {
                     </div>
                   </div>
 
-                  <div>
-                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
-                      Material Style
-                    </span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {[
-                        { id: "wireframe", label: "Wireframe" },
-                        { id: "solid", label: "Solid" },
-                        { id: "hybrid", label: "Hybrid" },
-                      ].map((mat) => (
-                        <button
-                          key={mat.id}
-                          type="button"
-                          onClick={() =>
-                            updateWidget(activeWidget.id, {
-                              renderStyle: mat.id,
-                            })
-                          }
-                          className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                            (activeWidget.renderStyle || "wireframe") === mat.id
-                              ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
-                              : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
-                          }`}
-                        >
-                          {mat.label}
-                        </button>
-                      ))}
+                  {!["orb", "shader"].includes(activeWidget.variant) && (
+                    <div>
+                      <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                        Material Style
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { id: "wireframe", label: "Wireframe" },
+                          { id: "solid", label: "Solid" },
+                          { id: "hybrid", label: "Hybrid" },
+                        ].map((mat) => (
+                          <button
+                            key={mat.id}
+                            type="button"
+                            onClick={() =>
+                              updateWidget(activeWidget.id, {
+                                renderStyle: mat.id,
+                              })
+                            }
+                            className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                              (activeWidget.renderStyle || "wireframe") ===
+                              mat.id
+                                ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                                : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                            }`}
+                          >
+                            {mat.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <label className="flex items-center justify-between text-xs cursor-pointer">
                     <span className="text-[var(--ft-muted)]">Auto-Spin</span>
@@ -1046,13 +1425,17 @@ const EditInspector = () => {
                 <div className="flex flex-col gap-3">
                   <div>
                     <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
-                      Clock Face
+                      Clock Style
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
                       {[
                         { id: "digital", label: "Digital" },
-                        { id: "minimal", label: "Minimal" },
+                        { id: "minimal", label: "Minimal Hero" },
+                        { id: "3d", label: "3D Tilt" },
+                        { id: "flip", label: "Split-Flap" },
                         { id: "analog", label: "Analog" },
+                        { id: "focus-ring", label: "Focus Ring" },
+                        { id: "world", label: "World Strip" },
                       ].map((opt) => (
                         <button
                           key={opt.id}
@@ -1062,7 +1445,7 @@ const EditInspector = () => {
                               clockStyle: opt.id,
                             })
                           }
-                          className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                          className={`ft-pressable py-1.5 px-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
                             (activeWidget.clockStyle || "digital") === opt.id
                               ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
                               : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
@@ -1073,6 +1456,52 @@ const EditInspector = () => {
                       ))}
                     </div>
                   </div>
+
+                  {(activeWidget.clockStyle || "digital") === "analog" && (
+                    <div>
+                      <span className="text-xs text-[var(--ft-muted)] block mb-1.5">
+                        Analog Dial
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { id: "classic", label: "Classic" },
+                          { id: "bauhaus", label: "Bauhaus" },
+                          { id: "ticks", label: "Ticks Only" },
+                        ].map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() =>
+                              updateWidget(activeWidget.id, { dialStyle: d.id })
+                            }
+                            className={`ft-pressable py-1.5 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                              (activeWidget.dialStyle || "classic") === d.id
+                                ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                                : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="flex items-center justify-between text-xs cursor-pointer">
+                    <span className="text-[var(--ft-muted)]">
+                      Show Time / Focus Toggle
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={activeWidget.showModeToggle !== false}
+                      onChange={(e) =>
+                        updateWidget(activeWidget.id, {
+                          showModeToggle: e.target.checked,
+                        })
+                      }
+                      className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                    />
+                  </label>
 
                   <label className="flex flex-col gap-1">
                     <span className="text-xs text-[var(--ft-muted)]">
@@ -1320,20 +1749,25 @@ const EditInspector = () => {
                 </label>
               )}
 
-              {activeWidget.type === "link" && (
+              {(activeWidget.type === "link" || activeWidget.type === "dock") && (
                 <label className="flex flex-col gap-1">
                   <div className="flex justify-between text-xs text-[var(--ft-muted)]">
                     <span>Icon Tile Size</span>
                     <span className="font-mono">
-                      {activeWidget.iconSize || 56}px
+                      {activeWidget.iconSize ||
+                        (activeWidget.type === "dock" ? 44 : 56)}
+                      px
                     </span>
                   </div>
                   <input
                     type="range"
-                    min="44"
-                    max="96"
+                    min={activeWidget.type === "dock" ? "36" : "44"}
+                    max={activeWidget.type === "dock" ? "68" : "96"}
                     step="4"
-                    value={activeWidget.iconSize || 56}
+                    value={
+                      activeWidget.iconSize ||
+                      (activeWidget.type === "dock" ? 44 : 56)
+                    }
                     onChange={(e) =>
                       updateWidget(activeWidget.id, {
                         iconSize: parseInt(e.target.value, 10),

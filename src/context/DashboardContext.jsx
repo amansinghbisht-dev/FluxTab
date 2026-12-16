@@ -650,6 +650,48 @@ export function DashboardProvider({ children }) {
     setSelectedWidget("background");
   }, [syncHistoryFlags]);
 
+  const applyStarterPreset = useCallback(
+    (preset, asNewProfile = true) => {
+      if (!preset) return;
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+      const nextWidgets = normalizeWidgets(
+        JSON.parse(JSON.stringify(preset.widgets || [])),
+        { w: vw, h: vh },
+      );
+      const nextTheme = { ...DEFAULT_THEME, ...(preset.theme || {}) };
+      historyRef.current = { past: [], future: [] };
+      syncHistoryFlags();
+
+      if (asNewProfile) {
+        const id = makeId("profile");
+        setWorkspace((ws) => ({
+          profiles: [
+            ...ws.profiles,
+            {
+              id,
+              name: preset.name,
+              widgets: nextWidgets,
+              theme: nextTheme,
+            },
+          ],
+          activeProfileId: id,
+        }));
+      } else {
+        setWorkspace((ws) => ({
+          ...ws,
+          profiles: ws.profiles.map((p) =>
+            p.id === ws.activeProfileId
+              ? { ...p, widgets: nextWidgets, theme: nextTheme }
+              : p,
+          ),
+        }));
+      }
+      setSelectedWidget("background");
+    },
+    [syncHistoryFlags],
+  );
+
   const exportWorkspace = useCallback(() => {
     const exportedViewport =
       typeof window !== "undefined"
@@ -761,6 +803,7 @@ export function DashboardProvider({ children }) {
         renameProfile,
         deleteProfile,
         resetActiveWorkspace,
+        applyStarterPreset,
         exportWorkspace,
         importWorkspace,
         undo,
