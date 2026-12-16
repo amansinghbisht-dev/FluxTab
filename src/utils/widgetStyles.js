@@ -1,4 +1,4 @@
-import { hexToRgb } from "./themeEngine";
+import { getFontCss, hexToRgb } from "./themeEngine";
 
 export const DEFAULT_WIDGET_STYLE = {
   surfaceColor: "",
@@ -13,6 +13,7 @@ export const DEFAULT_WIDGET_STYLE = {
   textSize: null, // null = widget default
   headerSize: 11,
   showHeader: true,
+  fontFamily: "", // "" = inherit global --ft-font
 };
 
 const SHADOW_MAP = {
@@ -26,8 +27,33 @@ export function resolveWidgetStyleConfig(style) {
 }
 
 /**
+ * Extracts only cross-widget visual properties (colors, glass, border, shadow, font)
+ * so "Sync Glass & Colors" does not overwrite widget-specific layout props like showHeader.
+ */
+export function pickSharedGlassStyle(rawStyle) {
+  if (!rawStyle) return undefined;
+  const keys = [
+    "surfaceColor",
+    "textColor",
+    "accentColor",
+    "borderColor",
+    "bgOpacity",
+    "blur",
+    "radius",
+    "borderWidth",
+    "shadow",
+    "fontFamily",
+  ];
+  const picked = {};
+  for (const k of keys) {
+    if (rawStyle[k] !== undefined) picked[k] = rawStyle[k];
+  }
+  return Object.keys(picked).length ? picked : undefined;
+}
+
+/**
  * Computes inline CSS properties and local CSS variable overrides for a widget shell
- * so any custom surface color, opacity, blur, radius, border, shadow, or accent
+ * so any custom surface color, opacity, blur, radius, border, shadow, font, or accent
  * overrides the global theme cleanly on that widget alone.
  */
 export function getWidgetShellStyle(rawStyle) {
@@ -43,9 +69,13 @@ export function getWidgetShellStyle(rawStyle) {
     const { r, g, b } = hexToRgb(cfg.surfaceColor);
     const alpha = Math.max(0, Math.min(1, cfg.bgOpacity ?? 0.58));
     inline.backgroundColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  } else if (cfg.bgOpacity !== null && cfg.bgOpacity !== undefined && cfg.bgOpacity !== 0.58) {
+  } else if (
+    cfg.bgOpacity !== null &&
+    cfg.bgOpacity !== undefined &&
+    cfg.bgOpacity !== 0.58
+  ) {
     const alpha = Math.max(0, Math.min(1, cfg.bgOpacity));
-    inline.backgroundColor = `rgba(15, 23, 42, ${alpha})`;
+    inline.backgroundColor = `rgba(var(--ft-surface-rgb, 15, 23, 42), ${alpha})`;
   }
 
   if (cfg.blur !== null && cfg.blur !== undefined) {
@@ -61,6 +91,10 @@ export function getWidgetShellStyle(rawStyle) {
   if (cfg.borderColor) {
     inline["--ft-border"] = cfg.borderColor;
     inline.borderColor = cfg.borderColor;
+  }
+
+  if (cfg.fontFamily) {
+    inline.fontFamily = getFontCss(cfg.fontFamily);
   }
 
   if (cfg.accentColor) {
