@@ -2,7 +2,11 @@ import { useRef, useState } from "react";
 import Draggable from "react-draggable";
 import { useDashboard } from "../context/useDashboard";
 import { Sliders, X } from "lucide-react";
-import { snapToGrid } from "../utils/layoutHelpers";
+import {
+  computeMagneticSnap,
+  getWidgetBounds,
+  snapToGrid,
+} from "../utils/layoutHelpers";
 
 const DraggableWrapper = ({
   children,
@@ -10,10 +14,12 @@ const DraggableWrapper = ({
   onStart,
   onDrag,
   onStop,
+  onGuidesChange,
   id,
   zIndex,
 }) => {
   const nodeRef = useRef(null);
+  const lastGuideSigRef = useRef("");
   const {
     uiMode,
     setUiMode,
@@ -21,16 +27,62 @@ const DraggableWrapper = ({
     setSelectedWidget,
     deleteWidget,
     settings,
+    widgets,
   } = useDashboard();
   const [dragPos, setDragPos] = useState(null);
 
   const isEditing = uiMode === "edit";
-  const isSelected = isEditing && selectedWidget === id;
+  const isSelected = isEditing && String(selectedWidget) === String(id);
   const gridSnap = settings?.gridSnap || 0;
 
   const position = dragPos ?? {
     x: defaultPosition?.x ?? 0,
     y: defaultPosition?.y ?? 0,
+  };
+
+  const emitGuides = (nextGuides) => {
+    if (!onGuidesChange) return;
+    const sig = `${(nextGuides.x || []).join(",")}|${(nextGuides.y || []).join(",")}`;
+    if (sig !== lastGuideSigRef.current) {
+      lastGuideSigRef.current = sig;
+      onGuidesChange(nextGuides);
+    }
+  };
+
+  const resolveDragCoords = (e, rawX, rawY) => {
+    if (e?.altKey) {
+      return {
+        x: Math.round(rawX),
+        y: Math.round(rawY),
+        guides: { x: [], y: [] },
+      };
+    }
+
+    const baseX = gridSnap ? snapToGrid(rawX, gridSnap) : rawX;
+    const baseY = gridSnap ? snapToGrid(rawY, gridSnap) : rawY;
+
+    if (!isEditing) {
+      return {
+        x: Math.round(baseX),
+        y: Math.round(baseY),
+        guides: { x: [], y: [] },
+      };
+    }
+
+    const targetWidget = widgets.find((w) => String(w.id) === String(id));
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+    const bounds = getWidgetBounds(targetWidget, vw);
+    return computeMagneticSnap(
+      id,
+      baseX,
+      baseY,
+      bounds.w,
+      bounds.h,
+      widgets,
+      vw,
+      vh,
+    );
   };
 
   const handleDelete = (e) => {
@@ -44,17 +96,17 @@ const DraggableWrapper = ({
   };
 
   const handleDrag = (e, data) => {
-    const x = gridSnap ? snapToGrid(data.x, gridSnap) : data.x;
-    const y = gridSnap ? snapToGrid(data.y, gridSnap) : data.y;
-    setDragPos({ x, y });
-    onDrag?.(e, { ...data, x, y });
+    const resolved = resolveDragCoords(e, data.x, data.y);
+    setDragPos({ x: resolved.x, y: resolved.y });
+    emitGuides(resolved.guides);
+    onDrag?.(e, { ...data, x: resolved.x, y: resolved.y });
   };
 
   const handleStop = (e, data) => {
-    const x = gridSnap ? snapToGrid(data.x, gridSnap) : data.x;
-    const y = gridSnap ? snapToGrid(data.y, gridSnap) : data.y;
+    const resolved = resolveDragCoords(e, data.x, data.y);
+    emitGuides({ x: [], y: [] });
     setDragPos(null);
-    onStop?.(e, { ...data, x, y });
+    onStop?.(e, { ...data, x: resolved.x, y: resolved.y });
   };
 
   return (
@@ -84,7 +136,7 @@ const DraggableWrapper = ({
             className="absolute inset-0 z-40 cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
-              setSelectedWidget(id);
+              setSelectedWidget(String(id));
             }}
           />
         )}
@@ -98,7 +150,7 @@ const DraggableWrapper = ({
               onClick={(e) => {
                 e.stopPropagation();
                 setUiMode("edit");
-                setSelectedWidget(id);
+                setSelectedWidget(String(id));
               }}
               className="no-drag ft-pressable absolute -top-3 -left-3 z-50 rounded-full p-1 shadow-lg cursor-pointer"
               style={{

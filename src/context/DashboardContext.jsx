@@ -5,7 +5,14 @@ import {
   applyThemeToDocument,
 } from "../utils/themeEngine";
 import { pickSharedGlassStyle } from "../utils/widgetStyles";
-import { createDefaultSearchbarWidget } from "../utils/layoutHelpers";
+import {
+  computeAnchorFromPosition,
+  createDefaultSearchbarWidget,
+  getWidgetBounds,
+  inferInitialAnchor,
+  normalizeWidgetId,
+  resolveAnchoredPosition,
+} from "../utils/layoutHelpers";
 
 const DEFAULT_SEARCH_ENGINES = [
   {
@@ -67,9 +74,34 @@ function readStorage(key, fallback, legacyKey) {
   }
 }
 
-function normalizeWidgets(raw) {
+function inferEngineName(engine) {
+  if (engine?.name && typeof engine.name === "string" && engine.name.trim()) {
+    return engine.name.trim();
+  }
+  const bySnippet = DEFAULT_SEARCH_ENGINES.find(
+    (d) => d.snippet === engine?.snippet,
+  );
+  if (bySnippet) return bySnippet.name;
+  try {
+    const host = new URL(engine.homeLink).hostname.replace(/^www\./, "");
+    const label = host.split(".")[0];
+    return label ? label.charAt(0).toUpperCase() + label.slice(1) : "";
+  } catch {
+    return (engine?.snippet || "").toUpperCase();
+  }
+}
+
+function normalizeSearchEngines(raw) {
+  const list = Array.isArray(raw) ? raw : DEFAULT_SEARCH_ENGINES;
+  return list.map((eng) => ({
+    ...eng,
+    name: inferEngineName(eng),
+  }));
+}
+
+function normalizeWidgets(raw, exportedViewport = null) {
   const rawWidgets = Array.isArray(raw) ? raw : [];
-  const widgets = rawWidgets.flatMap((w) => {
+  const flattened = rawWidgets.flatMap((w) => {
     if (w?.type === "bookmarks" && Array.isArray(w.content)) {
       return w.content.map((item, idx) => ({
         id: item.id ? `link-${item.id}` : `${w.id}-${idx}`,
@@ -84,10 +116,39 @@ function normalizeWidgets(raw) {
     return [w];
   });
 
-  if (widgets.some((w) => w.type === "searchbar")) {
-    return widgets;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+
+  let maxRight = vw;
+  let maxBottom = vh;
+  for (const item of flattened) {
+    const b = getWidgetBounds(item, vw);
+    maxRight = Math.max(maxRight, b.x + b.w + 32);
+    maxBottom = Math.max(maxBottom, b.y + b.h + 32);
   }
-  return [...widgets, createDefaultSearchbarWidget()];
+  const sourceVw = exportedViewport?.w || maxRight;
+  const sourceVh = exportedViewport?.h || maxBottom;
+
+  const normalized = flattened.map((w, idx) => {
+    const id = normalizeWidgetId(w?.id, `${w?.type || "widget"}-${idx}`);
+    const anchor =
+      w?.anchor && typeof w.anchor === "object"
+        ? w.anchor
+        : inferInitialAnchor({ ...w, id }, sourceVw, sourceVh);
+    const resolvedPos = resolveAnchoredPosition({ ...w, id, anchor }, vw, vh);
+    return {
+      ...w,
+      id,
+      anchor,
+      x: resolvedPos.x,
+      y: resolvedPos.y,
+    };
+  });
+
+  if (normalized.some((w) => w.type === "searchbar")) {
+    return normalized;
+  }
+  return [...normalized, createDefaultSearchbarWidget()];
 }
 
 function getInitialWorkspaceState() {
@@ -108,7 +169,6 @@ function getInitialWorkspaceState() {
     return { profiles: valid, activeProfileId: active.id };
   }
 
-  // Migrate legacy single-workspace keys
   const legacyWidgets = normalizeWidgets(readStorage("fluxtab_widgets", []));
   const legacyThemeRaw = readStorage("fluxtab_theme", DEFAULT_THEME);
   const legacyTheme =
@@ -154,7 +214,7 @@ export function DashboardProvider({ children }) {
       DEFAULT_SEARCH_ENGINES,
       "Fluxtab_searchEngines",
     );
-    return Array.isArray(saved) ? saved : DEFAULT_SEARCH_ENGINES;
+    return normalizeSearchEngines(saved);
   });
 
   const [defaultEngine, setDefaultEngine] = useState(() => {
@@ -162,7 +222,6 @@ export function DashboardProvider({ children }) {
     return typeof saved === "string" && saved ? saved : "b";
   });
 
-  // Undo / Redo stacks for widget edits in active profile
   const historyRef = useRef({
     past: [],
     future: [],
@@ -253,7 +312,6 @@ export function DashboardProvider({ children }) {
     queueMicrotask(syncHistoryFlags);
   }, [syncHistoryFlags]);
 
-  // Persist profiles, activeProfileId, and backward-compatible keys
   useEffect(() => {
     try {
       localStorage.setItem("fluxtab_profiles", JSON.stringify(profiles));
@@ -306,7 +364,6 @@ export function DashboardProvider({ children }) {
     }
   }, [theme]);
 
-  // Global keyboard shortcuts for Undo / Redo when not editing text inputs
   useEffect(() => {
     const onKeyDown = (e) => {
       const target = e.target;
@@ -358,11 +415,36 @@ export function DashboardProvider({ children }) {
 
   const updateWidget = useCallback(
     (id, newProps, options) => {
+      const targetId = String(id);
       setWidgets(
         (prevWidgets) =>
-          prevWidgets.map((widget) =>
-            widget.id === id ? { ...widget, ...newProps } : widget,
-          ),
+          prevWidgets.map((widget) => {
+            if (String(widget.id) !== targetId) return widget;
+            const merged = { ...widget, ...newProps };
+            const touchedBounds =
+              "x" in newProps ||
+              "y" in newProps ||
+              "w" in newProps ||
+              "h" in newProps ||
+              "iconSize" in newProps;
+            if (touchedBounds && !("anchor" in newProps)) {
+              const vw =
+                typeof window !== "undefined" ? window.innerWidth : 1280;
+              const vh =
+                typeof window !== "undefined" ? window.innerHeight : 720;
+              const bounds = getWidgetBounds(merged, vw);
+              merged.anchor = computeAnchorFromPosition(
+                bounds.x,
+                bounds.y,
+                bounds.w,
+                bounds.h,
+                widget.anchor,
+                vw,
+                vh,
+              );
+            }
+            return merged;
+          }),
         options,
       );
     },
@@ -371,25 +453,43 @@ export function DashboardProvider({ children }) {
 
   const deleteWidget = useCallback(
     (id) => {
-      setWidgets((prevWidgets) => prevWidgets.filter((w) => w.id !== id));
-      setSelectedWidget((prev) => (prev === id ? null : prev));
+      const targetId = String(id);
+      setWidgets((prevWidgets) =>
+        prevWidgets.filter((w) => String(w.id) !== targetId),
+      );
+      setSelectedWidget((prev) => (String(prev) === targetId ? null : prev));
     },
     [setWidgets],
   );
 
   const duplicateWidget = useCallback(
     (id) => {
+      const targetId = String(id);
       setWidgets((prevWidgets) => {
-        const target = prevWidgets.find((w) => w.id === id);
+        const target = prevWidgets.find((w) => String(w.id) === targetId);
         if (!target) return prevWidgets;
         const newId = makeId(target.type);
+        const nextX = (target.x ?? 40) + 28;
+        const nextY = (target.y ?? 40) + 28;
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+        const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+        const bounds = getWidgetBounds({ ...target, x: nextX, y: nextY }, vw);
         return [
           ...prevWidgets,
           {
             ...target,
             id: newId,
-            x: (target.x ?? 40) + 28,
-            y: (target.y ?? 40) + 28,
+            x: nextX,
+            y: nextY,
+            anchor: computeAnchorFromPosition(
+              nextX,
+              nextY,
+              bounds.w,
+              bounds.h,
+              target.anchor,
+              vw,
+              vh,
+            ),
             style: target.style ? { ...target.style } : undefined,
           },
         ];
@@ -400,10 +500,13 @@ export function DashboardProvider({ children }) {
 
   const bringToFront = useCallback(
     (id) => {
+      const targetId = String(id);
       setWidgets((prev) => {
         const maxZ = prev.reduce((m, w) => Math.max(m, w.zIndex ?? 1), 1);
         const nextZ = Math.min(30, maxZ + 1);
-        return prev.map((w) => (w.id === id ? { ...w, zIndex: nextZ } : w));
+        return prev.map((w) =>
+          String(w.id) === targetId ? { ...w, zIndex: nextZ } : w,
+        );
       });
     },
     [setWidgets],
@@ -411,9 +514,10 @@ export function DashboardProvider({ children }) {
 
   const sendToBack = useCallback(
     (id) => {
+      const targetId = String(id);
       setWidgets((prev) =>
         prev.map((w) =>
-          w.id === id
+          String(w.id) === targetId
             ? { ...w, zIndex: Math.max(1, (w.zIndex ?? 1) - 1) }
             : w,
         ),
@@ -454,7 +558,6 @@ export function DashboardProvider({ children }) {
     [setWidgets],
   );
 
-  // Profile Management
   const switchProfile = useCallback(
     (profileId) => {
       historyRef.current = { past: [], future: [] };
@@ -548,10 +651,15 @@ export function DashboardProvider({ children }) {
   }, [syncHistoryFlags]);
 
   const exportWorkspace = useCallback(() => {
+    const exportedViewport =
+      typeof window !== "undefined"
+        ? { w: window.innerWidth, h: window.innerHeight }
+        : { w: 1280, h: 720 };
     return JSON.stringify(
       {
         version: 2,
         exportedAt: new Date().toISOString(),
+        exportedViewport,
         activeProfileId,
         profiles,
         searchEngines,
@@ -570,11 +678,13 @@ export function DashboardProvider({ children }) {
         throw new Error("Invalid workspace JSON.");
       }
 
+      const exportedViewport = parsed.exportedViewport || null;
+
       if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
         const importedProfiles = parsed.profiles.map((p) => ({
           id: p.id || makeId("profile"),
           name: p.name || "Imported",
-          widgets: normalizeWidgets(p.widgets),
+          widgets: normalizeWidgets(p.widgets, exportedViewport),
           theme:
             p.theme && typeof p.theme === "object"
               ? { ...DEFAULT_THEME, ...p.theme }
@@ -592,7 +702,7 @@ export function DashboardProvider({ children }) {
           parsed.theme && typeof parsed.theme === "object"
             ? { ...DEFAULT_THEME, ...parsed.theme }
             : theme;
-        const nextWidgets = normalizeWidgets(parsed.widgets);
+        const nextWidgets = normalizeWidgets(parsed.widgets, exportedViewport);
         setWorkspace((ws) => ({
           ...ws,
           profiles: ws.profiles.map((p) =>
@@ -606,7 +716,7 @@ export function DashboardProvider({ children }) {
       }
 
       if (Array.isArray(parsed.searchEngines) && parsed.searchEngines.length) {
-        setSearchEngines(parsed.searchEngines);
+        setSearchEngines(normalizeSearchEngines(parsed.searchEngines));
       }
       if (typeof parsed.defaultEngine === "string" && parsed.defaultEngine) {
         setDefaultEngine(parsed.defaultEngine);
