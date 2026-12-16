@@ -9,6 +9,32 @@ import { snapToGrid } from "../../utils/layoutHelpers";
 
 let activeAnchorOwner = null;
 
+const SHADER_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vPos;
+  uniform float uTime;
+  void main() {
+    vNormal = normalize(normalMatrix * normal);
+    vPos = position;
+    vec3 displaced = position + normal * (sin(position.y * 3.0 + uTime * 1.4) * 0.045);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
+  }
+`;
+
+const SHADER_FRAGMENT = `
+  varying vec3 vNormal;
+  varying vec3 vPos;
+  uniform vec3 uColor;
+  uniform float uTime;
+  void main() {
+    float fresnel = pow(1.0 - abs(dot(vNormal, vec3(0.0, 0.0, 1.0))), 2.1);
+    float wave = 0.5 + 0.5 * sin(vPos.y * 3.2 - uTime * 1.6 + vPos.x * 2.0);
+    vec3 shift = mix(uColor, vec3(0.75, 0.9, 1.0), wave * 0.45);
+    vec3 col = mix(uColor * 0.55, shift, fresnel + 0.25);
+    gl_FragColor = vec4(col, 0.86);
+  }
+`;
+
 const StaticAnchorFallback = ({ accent, variant }) => (
   <svg
     viewBox="0 0 160 160"
@@ -22,19 +48,32 @@ const StaticAnchorFallback = ({ accent, variant }) => (
       </radialGradient>
     </defs>
     <circle cx="80" cy="80" r="64" fill="url(#ft-anchor-glow)" />
-    <ellipse
-      cx="80"
-      cy="80"
-      rx="54"
-      ry="22"
-      fill="none"
-      stroke={accent}
-      strokeWidth="1.5"
-      strokeOpacity="0.65"
-      transform="rotate(-24 80 80)"
-    />
-    {variant === "gyro" || variant === "sphere" ? (
+    {variant === "orb" || variant === "shader" ? (
       <>
+        <circle
+          cx="80"
+          cy="80"
+          r="42"
+          fill="url(#ft-anchor-glow)"
+          stroke={accent}
+          strokeWidth="1.8"
+          strokeOpacity="0.85"
+        />
+        <circle cx="80" cy="80" r="18" fill={accent} fillOpacity="0.35" />
+      </>
+    ) : variant === "gyro" || variant === "sphere" ? (
+      <>
+        <ellipse
+          cx="80"
+          cy="80"
+          rx="54"
+          ry="22"
+          fill="none"
+          stroke={accent}
+          strokeWidth="1.5"
+          strokeOpacity="0.65"
+          transform="rotate(-24 80 80)"
+        />
         <circle
           cx="80"
           cy="80"
@@ -55,15 +94,28 @@ const StaticAnchorFallback = ({ accent, variant }) => (
         />
       </>
     ) : (
-      <polygon
-        points="80,28 118,56 104,116 56,116 42,56"
-        fill="none"
-        stroke={accent}
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
+      <>
+        <ellipse
+          cx="80"
+          cy="80"
+          rx="54"
+          ry="22"
+          fill="none"
+          stroke={accent}
+          strokeWidth="1.5"
+          strokeOpacity="0.65"
+          transform="rotate(-24 80 80)"
+        />
+        <polygon
+          points="80,28 118,56 104,116 56,116 42,56"
+          fill="none"
+          stroke={accent}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <circle cx="80" cy="80" r="6" fill={accent} />
+      </>
     )}
-    <circle cx="80" cy="80" r="6" fill={accent} />
   </svg>
 );
 
@@ -74,7 +126,7 @@ const DefaultAnchor3D = ({
   initialW,
   initialH,
   zIndex,
-  variant = "crystal",
+  variant = "crystal", // "crystal" | "torus" | "gyro" | "octa" | "sphere" | "orb" | "shader"
   renderStyle = "wireframe",
   spinSpeed = 1,
   modelScale = 1,
@@ -97,7 +149,7 @@ const DefaultAnchor3D = ({
 
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
-  const materialRefs = useRef({ primary: null, secondary: null });
+  const materialRefs = useRef({ primary: null, secondary: null, shader: null });
   const spinOffsetRef = useRef({ x: 0, y: 0 });
   const dragOrbitRef = useRef({ active: false, lastX: 0, lastY: 0 });
 
@@ -122,11 +174,11 @@ const DefaultAnchor3D = ({
     webglFailed ||
     slotDenied;
 
-  // Live accent updates without tearing down WebGL context
   useEffect(() => {
-    const { primary, secondary } = materialRefs.current;
+    const { primary, secondary, shader } = materialRefs.current;
     if (primary) primary.color.set(modelColor);
     if (secondary) secondary.color.set(modelColor);
+    if (shader?.uniforms?.uColor) shader.uniforms.uColor.value.set(modelColor);
   }, [modelColor]);
 
   useEffect(() => {
@@ -165,7 +217,7 @@ const DefaultAnchor3D = ({
     group.scale.setScalar(clampedScale);
     scene.add(group);
 
-    if (renderStyle !== "wireframe") {
+    if (renderStyle !== "wireframe" || variant === "orb") {
       const ambient = new THREE.AmbientLight(0xffffff, 0.65);
       const dir = new THREE.DirectionalLight(0xffffff, 1.15);
       dir.position.set(3, 4, 5);
@@ -205,9 +257,47 @@ const DefaultAnchor3D = ({
             opacity: 0.45,
             side: THREE.DoubleSide,
           });
-    materialRefs.current = { primary: primaryMat, secondary: secondaryMat };
 
-    if (variant === "torus") {
+    let shaderMat = null;
+    materialRefs.current = {
+      primary: primaryMat,
+      secondary: secondaryMat,
+      shader: null,
+    };
+
+    if (variant === "shader") {
+      shaderMat = new THREE.ShaderMaterial({
+        vertexShader: SHADER_VERTEX,
+        fragmentShader: SHADER_FRAGMENT,
+        transparent: true,
+        uniforms: {
+          uColor: { value: accentColor.clone() },
+          uTime: { value: 0 },
+        },
+      });
+      materialRefs.current.shader = shaderMat;
+      const geo = new THREE.SphereGeometry(1.06, 36, 36);
+      group.add(new THREE.Mesh(geo, shaderMat));
+    } else if (variant === "orb") {
+      const coreGeo = new THREE.SphereGeometry(0.68, 28, 28);
+      const haloGeo = new THREE.SphereGeometry(1.1, 24, 18);
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: accentColor,
+        roughness: 0.25,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.78,
+      });
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: accentColor,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.28,
+      });
+      materialRefs.current.primary = coreMat;
+      materialRefs.current.secondary = haloMat;
+      group.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(haloGeo, haloMat));
+    } else if (variant === "torus") {
       const knotGeo = new THREE.TorusKnotGeometry(0.9, 0.26, 72, 12);
       group.add(new THREE.Mesh(knotGeo, primaryMat));
       if (renderStyle === "hybrid") {
@@ -284,14 +374,26 @@ const DefaultAnchor3D = ({
     let inView = true;
     let rafId = 0;
     const speedFactor = Math.max(0, Math.min(3, spinSpeed ?? 1));
+    const startTime = performance.now();
 
     const animate = () => {
       if (!inView) return;
       rafId = requestAnimationFrame(animate);
+      const elapsed = (performance.now() - startTime) * 0.001;
 
       if (autoSpin) {
         group.rotation.y += 0.005 * speedFactor;
         group.rotation.x += 0.002 * speedFactor;
+      }
+
+      if (variant === "orb") {
+        // 4s inhale / 4s exhale calm focus breathing curve
+        const pulse = 1 + Math.sin(elapsed * ((Math.PI * 2) / 8)) * 0.16;
+        group.scale.setScalar(clampedScale * pulse);
+      }
+
+      if (shaderMat) {
+        shaderMat.uniforms.uTime.value = elapsed * Math.max(0.4, speedFactor);
       }
 
       currentTilt.x += (targetTilt.x - currentTilt.x) * 0.06;
@@ -338,7 +440,7 @@ const DefaultAnchor3D = ({
         }
       });
       renderer.dispose();
-      materialRefs.current = { primary: null, secondary: null };
+      materialRefs.current = { primary: null, secondary: null, shader: null };
       if (activeAnchorOwner === id) {
         activeAnchorOwner = null;
       }
@@ -434,7 +536,10 @@ const DefaultAnchor3D = ({
             className="relative w-full h-full flex items-center justify-center bg-transparent cursor-grab active:cursor-grabbing overflow-visible"
           >
             {isStaticMode ? (
-              <StaticAnchorFallback accent={modelColor} variant={variant} />
+              <StaticAnchorFallback
+                accent={modelColor}
+                variant={variant}
+              />
             ) : (
               <canvas
                 ref={canvasRef}

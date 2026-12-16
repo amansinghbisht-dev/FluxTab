@@ -15,12 +15,26 @@ const DefaultSearchbar = ({
   openInNewTab = false,
   placeholder = "",
   pillShape = false,
+  searchStyle, // "card" | "pill" | "underline" | "command"
   widgetStyle,
   onGuidesChange,
 }) => {
-  const { searchEngines, defaultEngine, updateWidget, uiMode } = useDashboard();
+  const {
+    searchEngines,
+    defaultEngine,
+    setDefaultEngine,
+    updateWidget,
+    uiMode,
+  } = useDashboard();
   const isEditing = uiMode === "edit";
   const [value, setValue] = useState("");
+
+  const effectiveStyle = searchStyle || (pillShape ? "pill" : "card");
+  const isUnderline =
+    effectiveStyle === "underline" ||
+    widgetStyle?.containerMode === "frameless";
+  const isPill = effectiveStyle === "pill" || (pillShape && !isUnderline);
+  const isCommand = effectiveStyle === "command";
 
   const trimmed = value.trim();
   const firstToken = trimmed ? trimmed.split(/\s+/)[0].toLowerCase() : "";
@@ -32,7 +46,6 @@ const DefaultSearchbar = ({
     searchEngines[0];
 
   const shellStyle = getWidgetShellStyle(widgetStyle);
-  const isFrameless = widgetStyle?.containerMode === "frameless";
   const targetWidth = initialW || 540;
   const textSize = widgetStyle?.textSize;
 
@@ -94,7 +107,9 @@ const DefaultSearchbar = ({
     >
       <div
         className={`flex flex-col gap-2 ${
-          isFrameless && isEditing ? "ft-edit-frameless-outline rounded-2xl p-1" : ""
+          isUnderline && isEditing
+            ? "ft-edit-frameless-outline rounded-2xl p-1"
+            : ""
         }`}
         style={{
           width: `min(88vw, ${targetWidth}px)`,
@@ -103,8 +118,8 @@ const DefaultSearchbar = ({
         <div
           style={{
             ...shellStyle,
-            ...(pillShape && !isFrameless ? { borderRadius: "9999px" } : {}),
-            ...(isFrameless
+            ...(isPill && !isUnderline ? { borderRadius: "9999px" } : {}),
+            ...(isUnderline
               ? {
                   borderRadius: "0px",
                   borderBottomWidth: "1px",
@@ -114,12 +129,27 @@ const DefaultSearchbar = ({
               : {}),
           }}
           className={`flex items-center w-full px-4 py-3 ft-widget-shell ${
-            pillShape ? "rounded-full" : "rounded-2xl"
+            isPill ? "rounded-full" : "rounded-2xl"
           } shadow-2xl cursor-grab active:cursor-grabbing ${
-            isFrameless ? "ft-widget-frameless px-1" : ""
+            isUnderline ? "ft-widget-frameless px-1" : ""
           }`}
         >
           <Search className="w-5 h-5 text-[var(--ft-muted)] mr-3 shrink-0" />
+
+          {isCommand && !activeEngine && searchEngines.length > 0 && (
+            <select
+              aria-label="Quick search engine selector"
+              value={defaultEngine}
+              onChange={(e) => setDefaultEngine(e.target.value)}
+              className="no-drag mr-2.5 px-2 py-0.5 rounded-lg bg-[var(--ft-accent-soft)] text-[var(--ft-accent)] text-xs font-semibold outline-none cursor-pointer shrink-0"
+            >
+              {searchEngines.map((eng) => (
+                <option key={eng.snippet} value={eng.snippet}>
+                  {eng.name || eng.snippet.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          )}
 
           {activeEngine && (
             <span

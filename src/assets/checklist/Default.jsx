@@ -24,6 +24,19 @@ const REFRESH_OPTIONS = [
   "Weekly",
 ];
 
+function getLast7Days() {
+  const days = [];
+  const base = new Date();
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(base);
+    d.setDate(base.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString([], { weekday: "narrow" });
+    days.push({ key, label, isToday: i === 0 });
+  }
+  return days;
+}
+
 const DefaultChecklist = ({
   id,
   initialX,
@@ -33,6 +46,7 @@ const DefaultChecklist = ({
   zIndex,
   title,
   content,
+  checklistStyle = "list", // "list" | "compact" | "habit" | "split"
   hideCompleted = false,
   widgetStyle,
   onGuidesChange,
@@ -58,6 +72,8 @@ const DefaultChecklist = ({
 
   const textSize = widgetStyle?.textSize;
   const isFrameless = widgetStyle?.containerMode === "frameless";
+  const last7Days = useMemo(() => getLast7Days(), []);
+  const todayKey = last7Days[last7Days.length - 1].key;
 
   useEffect(() => {
     const checkRefreshTimers = () => {
@@ -129,6 +145,7 @@ const DefaultChecklist = ({
         refresh: selectedRefresh,
         done: false,
         lastCompleted: null,
+        streakDays: {},
       };
 
       updateWidget(id, { content: [...tasks, newTaskObj] });
@@ -140,13 +157,47 @@ const DefaultChecklist = ({
     const updatedTasks = tasks.map((t) => {
       if (t.taskId === taskId) {
         const isNowDone = !t.done;
+        const streakDays = { ...(t.streakDays || {}) };
+        if (isNowDone) {
+          streakDays[todayKey] = true;
+        } else {
+          delete streakDays[todayKey];
+        }
         return {
           ...t,
           done: isNowDone,
           lastCompleted: isNowDone ? new Date().toISOString() : null,
+          streakDays,
         };
       }
       return t;
+    });
+    updateWidget(id, { content: updatedTasks });
+  };
+
+  const toggleStreakDay = (taskId, dayKey, e) => {
+    e.stopPropagation();
+    const updatedTasks = tasks.map((t) => {
+      if (t.taskId !== taskId) return t;
+      const streakDays = { ...(t.streakDays || {}) };
+      if (streakDays[dayKey]) {
+        delete streakDays[dayKey];
+      } else {
+        streakDays[dayKey] = true;
+      }
+      const isToday = dayKey === todayKey;
+      return {
+        ...t,
+        streakDays,
+        ...(isToday
+          ? {
+              done: Boolean(streakDays[dayKey]),
+              lastCompleted: streakDays[dayKey]
+                ? new Date().toISOString()
+                : null,
+            }
+          : {}),
+      };
     });
     updateWidget(id, { content: updatedTasks });
   };
@@ -220,12 +271,15 @@ const DefaultChecklist = ({
       : 1000;
 
   const doneCount = tasks.filter((t) => t.done).length;
+  const progressPct = tasks.length
+    ? Math.round((doneCount / tasks.length) * 100)
+    : 0;
   const visibleTasks = hideCompleted ? tasks.filter((t) => !t.done) : tasks;
 
   const headerRight = (
     <div className="flex items-center gap-1.5">
       {tasks.length > 0 && (
-        <span className="text-[10px] ft-tabular tabular-nums text-[var(--ft-muted)]">
+        <span className="text-[10px] ft-tabular text-[var(--ft-muted)]">
           {doneCount}/{tasks.length}
         </span>
       )}
@@ -240,6 +294,201 @@ const DefaultChecklist = ({
       )}
     </div>
   );
+
+  const renderTaskRow = (element, visibleIndex, totalCount) => {
+    const isEditing = editingTaskId === element.taskId;
+    const isCompact = checklistStyle === "compact";
+
+    return (
+      <div
+        key={element.taskId}
+        className={`flex flex-col rounded-lg group hover:bg-white/5 transition-colors ${
+          isCompact ? "px-1.5 py-1" : "p-2 gap-1.5"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <div
+            className="flex items-center gap-2.5 cursor-pointer overflow-hidden flex-1 min-w-0"
+            onClick={() => !isEditing && toggleTask(element.taskId)}
+          >
+            <div
+              className={`flex shrink-0 items-center justify-center ${
+                isCompact ? "w-4 h-4" : "w-5 h-5"
+              } rounded-full border transition-colors`}
+              style={
+                element.done
+                  ? {
+                      backgroundColor: "var(--ft-accent)",
+                      borderColor: "var(--ft-accent)",
+                    }
+                  : { borderColor: "var(--ft-muted)" }
+              }
+            >
+              {element.done && (
+                <Check
+                  className={isCompact ? "w-2.5 h-2.5" : "w-3.5 h-3.5"}
+                  style={{ color: "var(--ft-accent-fg)" }}
+                  strokeWidth={3}
+                />
+              )}
+            </div>
+
+            {isEditing ? (
+              <input
+                type="text"
+                autoFocus
+                value={editingText}
+                onMouseDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onChange={(e) => setEditingText(e.target.value)}
+                onBlur={() => commitTaskEdit(element.taskId)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitTaskEdit(element.taskId);
+                  } else if (e.key === "Escape") {
+                    setEditingTaskId(null);
+                    setEditingText("");
+                  }
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="flex-1 min-w-0 bg-white/10 px-2 py-0.5 rounded border border-[var(--ft-accent)] outline-none text-sm text-[var(--ft-text)]"
+              />
+            ) : (
+              <span
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setEditingTaskId(element.taskId);
+                  setEditingText(element.task);
+                }}
+                style={textSize ? { fontSize: `${textSize}px` } : undefined}
+                className={`${
+                  isCompact ? "text-xs" : "text-sm"
+                } font-medium truncate ${
+                  element.done
+                    ? "line-through text-[var(--ft-muted)]"
+                    : "text-[var(--ft-text)]"
+                }`}
+              >
+                {element.task}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <label
+              className="flex items-center gap-0.5 text-[10px] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
+              title="Auto-reset schedule"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Clock className="w-3 h-3 shrink-0" />
+              <select
+                aria-label={`Reset cadence for ${element.task}`}
+                value={element.refresh}
+                onChange={(e) =>
+                  updateTaskRefresh(element.taskId, e.target.value)
+                }
+                className="bg-transparent outline-none cursor-pointer text-[10px]"
+              >
+                {REFRESH_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
+              {!hideCompleted && checklistStyle !== "split" && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={`Move ${element.task} up`}
+                    disabled={visibleIndex === 0}
+                    onClick={(e) => moveTask(element.taskId, -1, e)}
+                    className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move ${element.task} down`}
+                    disabled={visibleIndex === totalCount - 1}
+                    onClick={(e) => moveTask(element.taskId, 1, e)}
+                    className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                aria-label={`Edit task ${element.task}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingTaskId(element.taskId);
+                  setEditingText(element.task);
+                }}
+                className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                aria-label={`Delete task ${element.task}`}
+                onClick={(e) => deleteTask(element.taskId, e)}
+                className="p-0.5 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {checklistStyle === "habit" && (
+          <div className="flex items-center justify-between pl-7 pr-1 pt-0.5">
+            <span className="text-[10px] text-[var(--ft-muted)]">7d streak</span>
+            <div className="flex items-center gap-1">
+              {last7Days.map((day) => {
+                const filled = day.isToday
+                  ? Boolean(element.done || element.streakDays?.[day.key])
+                  : Boolean(element.streakDays?.[day.key]);
+                return (
+                  <button
+                    key={day.key}
+                    type="button"
+                    title={`${day.key}${day.isToday ? " (Today)" : ""}`}
+                    onClick={(e) => toggleStreakDay(element.taskId, day.key, e)}
+                    style={
+                      filled
+                        ? {
+                            backgroundColor: "var(--ft-accent)",
+                            color: "var(--ft-accent-fg)",
+                            borderColor: "var(--ft-accent)",
+                          }
+                        : undefined
+                    }
+                    className={`w-4 h-4 rounded-full text-[9px] font-semibold flex items-center justify-center border cursor-pointer transition-colors ${
+                      filled
+                        ? ""
+                        : "border-[var(--ft-border)] text-[var(--ft-muted)] hover:border-[var(--ft-accent)]"
+                    }`}
+                  >
+                    {day.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const pendingTasks = visibleTasks.filter((t) => !t.done);
+  const completedTasks = visibleTasks.filter((t) => t.done);
 
   return (
     <DraggableWrapper
@@ -267,8 +516,22 @@ const DefaultChecklist = ({
           onResizeStop: handleResizeStop,
         }}
       >
+        {checklistStyle === "compact" && tasks.length > 0 && (
+          <div className="px-3 pt-2 shrink-0">
+            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: "var(--ft-accent)",
+                }}
+                className="h-full rounded-full transition-all duration-200"
+              />
+            </div>
+          </div>
+        )}
+
         <div
-          className={`flex-1 overflow-y-auto ft-scroll p-3 no-drag flex flex-col gap-1.5 ${
+          className={`flex-1 overflow-y-auto ft-scroll p-3 no-drag flex flex-col gap-1 ${
             isFrameless ? "pt-7" : ""
           }`}
         >
@@ -280,152 +543,31 @@ const DefaultChecklist = ({
             </div>
           )}
 
-          {visibleTasks.map((element, visibleIndex) => {
-            const isEditing = editingTaskId === element.taskId;
-            return (
-              <div
-                key={element.taskId}
-                className="flex items-center justify-between p-2 rounded-lg group hover:bg-white/5 transition-colors gap-1.5"
-              >
-                <div
-                  className="flex items-center gap-2.5 cursor-pointer overflow-hidden flex-1 min-w-0"
-                  onClick={() => !isEditing && toggleTask(element.taskId)}
-                >
-                  <div
-                    className="flex shrink-0 items-center justify-center w-5 h-5 rounded-full border transition-colors"
-                    style={
-                      element.done
-                        ? {
-                            backgroundColor: "var(--ft-accent)",
-                            borderColor: "var(--ft-accent)",
-                          }
-                        : { borderColor: "var(--ft-muted)" }
-                    }
-                  >
-                    {element.done && (
-                      <Check
-                        className="w-3.5 h-3.5"
-                        style={{ color: "var(--ft-accent-fg)" }}
-                        strokeWidth={3}
-                      />
-                    )}
-                  </div>
-
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      autoFocus
-                      value={editingText}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onChange={(e) => setEditingText(e.target.value)}
-                      onBlur={() => commitTaskEdit(element.taskId)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          commitTaskEdit(element.taskId);
-                        } else if (e.key === "Escape") {
-                          setEditingTaskId(null);
-                          setEditingText("");
-                        }
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex-1 min-w-0 bg-white/10 px-2 py-0.5 rounded border border-[var(--ft-accent)] outline-none text-sm text-[var(--ft-text)]"
-                    />
-                  ) : (
-                    <span
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        setEditingTaskId(element.taskId);
-                        setEditingText(element.task);
-                      }}
-                      style={
-                        textSize ? { fontSize: `${textSize}px` } : undefined
-                      }
-                      className={`text-sm font-medium truncate ${
-                        element.done
-                          ? "line-through text-[var(--ft-muted)]"
-                          : "text-[var(--ft-text)]"
-                      }`}
-                    >
-                      {element.task}
-                    </span>
-                  )}
+          {checklistStyle === "split" ? (
+            <>
+              {pendingTasks.length > 0 && (
+                <div className="text-[10px] uppercase tracking-wider text-[var(--ft-muted)] px-2 pt-1">
+                  To Do ({pendingTasks.length})
                 </div>
+              )}
+              {pendingTasks.map((el, i) =>
+                renderTaskRow(el, i, pendingTasks.length),
+              )}
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <label
-                    className="flex items-center gap-0.5 text-[10px] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
-                    title="Auto-reset schedule"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Clock className="w-3 h-3 shrink-0" />
-                    <select
-                      aria-label={`Reset cadence for ${element.task}`}
-                      value={element.refresh}
-                      onChange={(e) =>
-                        updateTaskRefresh(element.taskId, e.target.value)
-                      }
-                      className="bg-transparent outline-none cursor-pointer text-[10px]"
-                    >
-                      {REFRESH_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    {!hideCompleted && (
-                      <>
-                        <button
-                          type="button"
-                          aria-label={`Move ${element.task} up`}
-                          disabled={visibleIndex === 0}
-                          onClick={(e) => moveTask(element.taskId, -1, e)}
-                          className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Move ${element.task} down`}
-                          disabled={visibleIndex === visibleTasks.length - 1}
-                          onClick={(e) => moveTask(element.taskId, 1, e)}
-                          className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-
-                    <button
-                      type="button"
-                      aria-label={`Edit task ${element.task}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingTaskId(element.taskId);
-                        setEditingText(element.task);
-                      }}
-                      className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label={`Delete task ${element.task}`}
-                      onClick={(e) => deleteTask(element.taskId, e)}
-                      className="p-0.5 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+              {completedTasks.length > 0 && (
+                <div className="text-[10px] uppercase tracking-wider text-[var(--ft-muted)] px-2 pt-2 border-t border-[var(--ft-border)] mt-1">
+                  Done ({completedTasks.length})
                 </div>
-              </div>
-            );
-          })}
+              )}
+              {completedTasks.map((el, i) =>
+                renderTaskRow(el, i, completedTasks.length),
+              )}
+            </>
+          ) : (
+            visibleTasks.map((el, i) =>
+              renderTaskRow(el, i, visibleTasks.length),
+            )
+          )}
         </div>
 
         <div
