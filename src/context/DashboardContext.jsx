@@ -1,26 +1,40 @@
 import { useCallback, useEffect, useState } from "react";
 import { DashboardContext } from "./useDashboard";
+import {
+  DEFAULT_THEME,
+  applyThemeToDocument,
+} from "../utils/themeEngine";
 
 const DEFAULT_SEARCH_ENGINES = [
   {
     snippet: "yt",
+    name: "YouTube",
     homeLink: "https://www.youtube.com",
     searchTag: "/results?search_query=",
   },
   {
     snippet: "g",
+    name: "Google",
     homeLink: "https://www.google.com",
     searchTag: "/search?q=",
   },
   {
     snippet: "b",
+    name: "Bing",
     homeLink: "https://www.bing.com",
     searchTag: "/search?q=",
   },
   {
     snippet: "wk",
+    name: "Wikipedia",
     homeLink: "https://en.wikipedia.org",
     searchTag: "/wiki/Special:Search?search=",
+  },
+  {
+    snippet: "gh",
+    name: "GitHub",
+    homeLink: "https://github.com",
+    searchTag: "/search?q=",
   },
 ];
 
@@ -48,7 +62,7 @@ function getInitialWidgets() {
     typeof window !== "undefined" ? Math.round(window.innerWidth * 0.3) : 0;
   const defaultY =
     typeof window !== "undefined"
-      ? Math.max(40, Math.round(window.innerHeight * 0.15))
+      ? Math.max(40, Math.round(window.innerHeight * 0.14))
       : 0;
 
   return [
@@ -75,18 +89,58 @@ export function DashboardProvider({ children }) {
     return Array.isArray(saved) ? saved : DEFAULT_SEARCH_ENGINES;
   });
 
+  const [defaultEngine, setDefaultEngine] = useState(() => {
+    const saved = readStorage("fluxtab_defaultEngine", "b");
+    return typeof saved === "string" && saved ? saved : "b";
+  });
+
+  const [theme, setTheme] = useState(() => {
+    const saved = readStorage("fluxtab_theme", DEFAULT_THEME);
+    return saved && typeof saved === "object"
+      ? { ...DEFAULT_THEME, ...saved }
+      : DEFAULT_THEME;
+  });
+
   const [uiMode, setUiMode] = useState("default");
 
   useEffect(() => {
-    localStorage.setItem("fluxtab_widgets", JSON.stringify(widgets));
+    try {
+      localStorage.setItem("fluxtab_widgets", JSON.stringify(widgets));
+    } catch {
+      // Ignore quota errors cleanly
+    }
   }, [widgets]);
 
   useEffect(() => {
-    localStorage.setItem(
-      "fluxtab_searchEngines",
-      JSON.stringify(searchEngines),
-    );
+    try {
+      localStorage.setItem(
+        "fluxtab_searchEngines",
+        JSON.stringify(searchEngines),
+      );
+    } catch {
+      // Ignore quota errors cleanly
+    }
   }, [searchEngines]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "fluxtab_defaultEngine",
+        JSON.stringify(defaultEngine),
+      );
+    } catch {
+      // Ignore quota errors cleanly
+    }
+  }, [defaultEngine]);
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    try {
+      localStorage.setItem("fluxtab_theme", JSON.stringify(theme));
+    } catch {
+      // Ignore quota errors (e.g. oversized wallpaper)
+    }
+  }, [theme]);
 
   const updateWidget = useCallback((id, newProps) => {
     setWidgets((prevWidgets) =>
@@ -94,6 +148,15 @@ export function DashboardProvider({ children }) {
         widget.id === id ? { ...widget, ...newProps } : widget,
       ),
     );
+  }, []);
+
+  const deleteWidget = useCallback((id) => {
+    setWidgets((prevWidgets) => prevWidgets.filter((w) => w.id !== id));
+    setSelectedWidget((prev) => (prev === id ? null : prev));
+  }, []);
+
+  const resetTheme = useCallback(() => {
+    setTheme(DEFAULT_THEME);
   }, []);
 
   return (
@@ -104,8 +167,14 @@ export function DashboardProvider({ children }) {
         uiMode,
         setUiMode,
         updateWidget,
+        deleteWidget,
         searchEngines,
         setSearchEngines,
+        defaultEngine,
+        setDefaultEngine,
+        theme,
+        setTheme,
+        resetTheme,
         selectedWidget,
         setSelectedWidget,
       }}

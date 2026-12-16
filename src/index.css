@@ -1,2 +1,110 @@
 @import "tailwindcss";
 @import 'react-resizable/css/styles.css';
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ft-bg: #020617;
+  --ft-surface: rgba(15, 23, 42, 0.58);
+  --ft-surface-strong: rgba(15, 23, 42, 0.84);
+  --ft-header: rgba(30, 41, 59, 0.58);
+  --ft-border: rgba(148, 163, 184, 0.24);
+  --ft-border-focus: rgba(59, 130, 246, 0.65);
+  --ft-text: #f1f5f9;
+  --ft-muted: #94a3b8;
+  --ft-accent: #3b82f6;
+  --ft-accent-soft: rgba(59, 130, 246, 0.18);
+  --ft-accent-fg: #ffffff;
+  --ft-blur: 18px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--ft-bg);
+  color: var(--ft-text);
+}
+
+.ft-widget-shell {
+  background-color: var(--ft-surface);
+  border: 1px solid var(--ft-border);
+  backdrop-filter: blur(var(--ft-blur));
+  -webkit-backdrop-filter: blur(var(--ft-blur));
+  color: var(--ft-text);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.ft-widget-shell:focus-within {
+  background-color: var(--ft-surface-strong);
+  border-color: var(--ft-border-focus);
+}
+
+.ft-widget-header {
+  background-color: var(--ft-header);
+  border-bottom: 1px solid var(--ft-border);
+}
+
+.ft-pressable {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.ft-pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ft-popover-enter {
+  transition:
+    transform 180ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+.ft-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ft-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ft-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+.ft-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* Override react-resizable corner handle to blend cleanly with dark/themed cards */
+.react-resizable-handle {
+  opacity: 0.45;
+  transition: opacity 150ms ease;
+}
+
+.react-resizable:hover .react-resizable-handle {
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-pressable,
+  .ft-popover-enter,
+  .ft-widget-shell {
+    transition: none !important;
+  }
+}
+
+[data-reduced-motion="true"] .ft-pressable,
+[data-reduced-motion="true"] .ft-popover-enter,
+[data-reduced-motion="true"] .ft-widget-shell {
+  transition: none !important;
+}
