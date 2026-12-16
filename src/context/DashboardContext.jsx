@@ -53,7 +53,24 @@ function readStorage(key, fallback, legacyKey) {
 
 function getInitialWidgets() {
   const saved = readStorage("fluxtab_widgets", []);
-  const widgets = Array.isArray(saved) ? saved : [];
+  const rawWidgets = Array.isArray(saved) ? saved : [];
+
+  // Migrate any legacy container-style "bookmarks" widgets into individual "link" widgets
+  const widgets = rawWidgets.flatMap((w) => {
+    if (w?.type === "bookmarks" && Array.isArray(w.content)) {
+      return w.content.map((item, idx) => ({
+        id: item.id ? `link-${item.id}` : `${w.id}-${idx}`,
+        type: "link",
+        x: (w.x ?? 80) + (idx % 3) * 92,
+        y: (w.y ?? 160) + Math.floor(idx / 3) * 100,
+        label: item.label || "",
+        url: item.url || "https://github.com",
+        openInNewTab: false,
+      }));
+    }
+    return [w];
+  });
+
   if (widgets.some((w) => w.type === "searchbar")) {
     return widgets;
   }

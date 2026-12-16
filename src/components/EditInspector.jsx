@@ -374,7 +374,9 @@ const EditInspector = () => {
       ) : (
         <div className="flex flex-col gap-4">
           {/* Common Widget Title */}
-          {activeWidget.type !== "searchbar" && (
+          {activeWidget.type !== "searchbar" &&
+            activeWidget.type !== "link" &&
+            activeWidget.type !== "anchor3d" && (
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-[var(--ft-muted)]">
                 Widget Title
@@ -389,6 +391,55 @@ const EditInspector = () => {
                 className="w-full px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-xs"
               />
             </label>
+          )}
+
+          {/* Individual Link Widget Inspector */}
+          {activeWidget.type === "link" && (
+            <div className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[var(--ft-muted)]">
+                  Shortcut Name
+                </span>
+                <input
+                  type="text"
+                  value={activeWidget.label || ""}
+                  placeholder="e.g. GitHub"
+                  onChange={(e) =>
+                    updateWidget(activeWidget.id, { label: e.target.value })
+                  }
+                  className="w-full px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-xs"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[var(--ft-muted)]">
+                  Website URL
+                </span>
+                <input
+                  type="text"
+                  value={activeWidget.url || ""}
+                  placeholder="https://github.com"
+                  onChange={(e) =>
+                    updateWidget(activeWidget.id, { url: e.target.value })
+                  }
+                  className="w-full px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-xs"
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-xs cursor-pointer">
+                <span className="text-[var(--ft-muted)]">Open in new tab</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(activeWidget.openInNewTab)}
+                  onChange={(e) =>
+                    updateWidget(activeWidget.id, {
+                      openInNewTab: e.target.checked,
+                    })
+                  }
+                  className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+                />
+              </label>
+            </div>
           )}
 
           {/* Searchbar Inspector & Engine Manager */}

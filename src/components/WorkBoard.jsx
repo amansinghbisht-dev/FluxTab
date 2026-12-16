@@ -4,10 +4,11 @@ import DefaultNotepad from "../assets/Notepad/DefaultNotepad";
 import DefaultSearchbar from "../assets/Searchbar/default";
 import DefaultChecklist from "../assets/checklist/Default";
 import DefaultClock from "../assets/clock/DefaultClock";
-import DefaultBookmarks from "../assets/bookmarks/DefaultBookmarks";
+import DefaultLink from "../assets/bookmarks/DefaultLink";
 import EditInspector from "./EditInspector";
 import { useDashboard } from "../context/useDashboard";
 import { resolveThemeTokens } from "../utils/themeEngine";
+import { WIDGET_MIN_SIZES, clampWidgetSize } from "../constants/widgetSizes";
 
 const DefaultAnchor3D = lazy(
   () => import("../assets/anchor3d/DefaultAnchor3D"),
@@ -18,7 +19,6 @@ const WIDGET_LABELS = {
   checklist: "Checklist",
   anchor3d: "3D Anchor",
   clock: "Clock & Focus",
-  bookmarks: "Quick Links",
 };
 
 const WorkBoard = () => {
@@ -81,18 +81,19 @@ const WorkBoard = () => {
   const handlePointerUp = () => {
     if (!isDrawing) return;
 
-    if (drawBox && drawBox.w > 50 && drawBox.h > 50) {
+    if (drawBox && drawBox.w > 24 && drawBox.h > 24) {
       const id =
         typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
           : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const { w, h } = clampWidgetSize(uiMode, drawBox.w, drawBox.h);
       const newWidget = {
         id,
         type: uiMode,
         x: drawBox.x,
         y: drawBox.y,
-        w: drawBox.w,
-        h: drawBox.h,
+        w,
+        h,
       };
       setWidgets((prev) => [...prev, newWidget]);
     }
@@ -235,17 +236,16 @@ const WorkBoard = () => {
             />
           );
         }
-        if (widget.type === "bookmarks") {
+        if (widget.type === "link") {
           return (
-            <DefaultBookmarks
+            <DefaultLink
               key={widget.id}
               id={widget.id}
               initialX={widget.x}
               initialY={widget.y}
-              initialW={widget.w}
-              initialH={widget.h}
-              title={widget.title}
-              content={widget.content}
+              label={widget.label}
+              url={widget.url}
+              openInNewTab={widget.openInNewTab}
             />
           );
         }
@@ -261,8 +261,8 @@ const WorkBoard = () => {
           style={{
             left: `${drawBox.x}px`,
             top: `${drawBox.y}px`,
-            width: `${drawBox.w}px`,
-            height: `${drawBox.h}px`,
+            width: `${Math.max(drawBox.w, (WIDGET_MIN_SIZES[uiMode] || [0, 0])[0])}px`,
+            height: `${Math.max(drawBox.h, (WIDGET_MIN_SIZES[uiMode] || [0, 0])[1])}px`,
             borderColor: "var(--ft-accent)",
             backgroundColor: "var(--ft-accent-soft)",
           }}

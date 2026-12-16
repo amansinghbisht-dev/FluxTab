@@ -103,6 +103,14 @@ body,
   opacity: 0.9;
 }
 
+.ft-frameless-resizable .react-resizable-handle {
+  opacity: 0;
+}
+
+.ft-frameless-resizable:hover .react-resizable-handle {
+  opacity: 0.75;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ft-pressable,
   .ft-popover-enter,

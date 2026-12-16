@@ -3,7 +3,14 @@ import Draggable from "react-draggable";
 import { useDashboard } from "../context/useDashboard";
 import { X } from "lucide-react";
 
-const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
+const DraggableWrapper = ({
+  children,
+  defaultPosition,
+  onStart,
+  onDrag,
+  onStop,
+  id,
+}) => {
   const nodeRef = useRef(null);
   const { uiMode, selectedWidget, setSelectedWidget, setWidgets } =
     useDashboard();
@@ -24,6 +31,8 @@ const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
       bounds="parent"
       cancel=".react-resizable-handle, .no-drag"
       defaultPosition={defaultPosition}
+      onStart={onStart}
+      onDrag={onDrag}
       onStop={onStop}
     >
       <div

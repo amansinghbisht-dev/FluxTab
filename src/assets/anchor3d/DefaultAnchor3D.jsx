@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Sparkles } from "lucide-react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { resolveThemeTokens } from "../../utils/themeEngine";
+import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
 
 let activeAnchorOwner = null;
 
@@ -72,16 +72,16 @@ const DefaultAnchor3D = ({
   initialY,
   initialW,
   initialH,
-  title,
   variant = "crystal",
   autoSpin = true,
 }) => {
   const { updateWidget, theme } = useDashboard();
   const resolved = resolveThemeTokens(theme);
 
+  const [minW, minH] = WIDGET_MIN_SIZES.anchor3d;
   const [size, setSize] = useState({
-    width: initialW || 240,
-    height: initialH || 240,
+    width: Math.max(initialW || 240, minW),
+    height: Math.max(initialH || 240, minH),
   });
 
   const containerRef = useRef(null);
@@ -307,36 +307,27 @@ const DefaultAnchor3D = ({
         <ResizableWrapper
           width={size.width}
           height={size.height}
-          minConstraints={[180, 180]}
+          minConstraints={[minW, minH]}
+          className="ft-frameless-resizable"
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
-          <div className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-3 h-7 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ft-muted)] truncate">
-                <Sparkles className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
-                <span className="truncate">{title || "3D Anchor"}</span>
-              </div>
-              <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
-            </div>
-
-            <div
-              ref={containerRef}
-              className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden"
-            >
-              {isStaticMode ? (
-                <StaticAnchorFallback
-                  accent={resolved.accent}
-                  variant={variant}
-                />
-              ) : (
-                <canvas
-                  ref={canvasRef}
-                  aria-label="Interactive 3D Anchor"
-                  className="w-full h-full block"
-                />
-              )}
-            </div>
+          <div
+            ref={containerRef}
+            className="relative w-full h-full flex items-center justify-center bg-transparent cursor-grab active:cursor-grabbing overflow-visible"
+          >
+            {isStaticMode ? (
+              <StaticAnchorFallback
+                accent={resolved.accent}
+                variant={variant}
+              />
+            ) : (
+              <canvas
+                ref={canvasRef}
+                aria-label="Interactive 3D Anchor"
+                className="w-full h-full block"
+              />
+            )}
           </div>
         </ResizableWrapper>
       </div>

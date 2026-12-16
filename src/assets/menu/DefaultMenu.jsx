@@ -32,8 +32,8 @@ const ADD_OPTIONS = [
     colorClass: "text-sky-200 hover:text-sky-100",
   },
   {
-    type: "bookmarks",
-    label: "Add Quick Links",
+    type: "link",
+    label: "Add App Link",
     icon: Bookmark,
     colorClass: "text-violet-200 hover:text-violet-100",
   },
@@ -48,13 +48,65 @@ const ADD_OPTIONS = [
 const DefaultMenu = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
-  const { uiMode, setUiMode, setWidgets, setSelectedWidget } = useDashboard();
+  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
+  const [linkLabel, setLinkLabel] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [openInNewTab, setOpenInNewTab] = useState(false);
+  const { uiMode, setUiMode, widgets, setWidgets, setSelectedWidget } =
+    useDashboard();
 
   const toggleDrawMode = (widgetType) => {
+    if (widgetType === "link") {
+      setIsAddMenuOpen(false);
+      setIsOpen(false);
+      setIsLinkDialogOpen(true);
+      setUiMode("default");
+      setSelectedWidget(null);
+      return;
+    }
     setSelectedWidget(null);
     setUiMode(uiMode === widgetType ? "default" : widgetType);
     setIsAddMenuOpen(false);
     setIsOpen(false);
+  };
+
+  const handleCreateLink = (e) => {
+    e.preventDefault();
+    const rawUrl = linkUrl.trim();
+    if (!rawUrl) return;
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl)
+      ? rawUrl
+      : `https://${rawUrl}`;
+    const existingLinks = widgets.filter((w) => w.type === "link").length;
+    const id =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `link-${Date.now()}`;
+    const centerX =
+      typeof window !== "undefined"
+        ? Math.max(24, Math.round(window.innerWidth / 2 - 40 + (existingLinks % 4) * 96 - 140))
+        : 120;
+    const centerY =
+      typeof window !== "undefined"
+        ? Math.max(120, Math.round(window.innerHeight * 0.36 + Math.floor(existingLinks / 4) * 100))
+        : 200;
+
+    setWidgets((prev) => [
+      ...prev,
+      {
+        id,
+        type: "link",
+        x: centerX,
+        y: centerY,
+        label: linkLabel.trim(),
+        url: normalizedUrl,
+        openInNewTab,
+      },
+    ]);
+    setLinkLabel("");
+    setLinkUrl("");
+    setOpenInNewTab(false);
+    setIsLinkDialogOpen(false);
   };
 
   const spawnSearchbar = () => {
@@ -83,10 +135,83 @@ const DefaultMenu = () => {
   };
 
   return (
-    <div
-      className="no-drag fixed bottom-6 right-6 z-50 flex flex-col-reverse items-center gap-3"
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <>
+      {isLinkDialogOpen && (
+        <div
+          className="no-drag fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setIsLinkDialogOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleCreateLink}
+            className="ft-inspector-shell ft-popover-enter w-full max-w-xs rounded-2xl shadow-2xl p-4 flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Add App Shortcut</h3>
+              <button
+                type="button"
+                aria-label="Close shortcut dialog"
+                onClick={() => setIsLinkDialogOpen(false)}
+                className="ft-pressable text-xs text-[var(--ft-muted)] hover:text-[var(--ft-text)] px-2 py-1 rounded-lg bg-white/5"
+              >
+                Esc
+              </button>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ft-muted)]">Name</span>
+              <input
+                type="text"
+                autoFocus
+                placeholder="e.g. GitHub"
+                value={linkLabel}
+                onChange={(e) => setLinkLabel(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-xs"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ft-muted)]">Website URL</span>
+              <input
+                type="text"
+                required
+                placeholder="https://github.com"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-xs"
+              />
+            </label>
+
+            <label className="flex items-center justify-between text-xs cursor-pointer">
+              <span className="text-[var(--ft-muted)]">Open in new tab</span>
+              <input
+                type="checkbox"
+                checked={openInNewTab}
+                onChange={(e) => setOpenInNewTab(e.target.checked)}
+                className="accent-[var(--ft-accent)] w-4 h-4 cursor-pointer"
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="ft-pressable w-full py-2 rounded-xl text-xs font-semibold cursor-pointer mt-1"
+              style={{
+                backgroundColor: "var(--ft-accent)",
+                color: "var(--ft-accent-fg)",
+              }}
+            >
+              Add to Board
+            </button>
+          </form>
+        </div>
+      )}
+
+      <div
+        className="no-drag fixed bottom-6 right-6 z-50 flex flex-col-reverse items-center gap-3"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
       {/* Main Toggle Button */}
       <button
         type="button"
@@ -205,6 +330,7 @@ const DefaultMenu = () => {
         </div>
       </div>
     </div>
+    </>
   );
 };
 

@@ -3,6 +3,7 @@ import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { Check, Trash2, Clock } from "lucide-react";
+import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
 
 const DefaultChecklist = ({
   id,
@@ -18,9 +19,10 @@ const DefaultChecklist = ({
     [content],
   );
 
+  const [minW, minH] = WIDGET_MIN_SIZES.checklist;
   const [size, setSize] = useState({
-    width: initialW || 300,
-    height: initialH || 400,
+    width: Math.max(initialW || 300, minW),
+    height: Math.max(initialH || 400, minH),
   });
   const [newTask, setNewTask] = useState("");
   const [selectedRefresh, setSelectedRefresh] = useState("Daily");
@@ -159,7 +161,7 @@ const DefaultChecklist = ({
         <ResizableWrapper
           width={size.width}
           height={size.height}
-          minConstraints={[280, 200]}
+          minConstraints={[minW, minH]}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >

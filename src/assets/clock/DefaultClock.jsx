@@ -3,6 +3,7 @@ import { Clock as ClockIcon, Pause, Play, RotateCcw, Timer } from "lucide-react"
 import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
+import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
 
 const FOCUS_SECONDS = 25 * 60;
 const BREAK_SECONDS = 5 * 60;
@@ -40,9 +41,10 @@ const DefaultClock = ({
   showSeconds = true,
 }) => {
   const { updateWidget } = useDashboard();
+  const [minW, minH] = WIDGET_MIN_SIZES.clock;
   const [size, setSize] = useState({
-    width: initialW || 280,
-    height: initialH || 200,
+    width: Math.max(initialW || 280, minW),
+    height: Math.max(initialH || 200, minH),
   });
   const [now, setNow] = useState(() => new Date());
   const [tab, setTab] = useState("clock"); // "clock" | "focus"
@@ -112,7 +114,7 @@ const DefaultClock = ({
         <ResizableWrapper
           width={size.width}
           height={size.height}
-          minConstraints={[220, 170]}
+          minConstraints={[minW, minH]}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >

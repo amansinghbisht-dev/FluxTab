@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
+import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
 
 const DefaultNotepad = ({
   id,
@@ -15,11 +16,12 @@ const DefaultNotepad = ({
   const textareaRef = useRef(null);
   const [text, setText] = useState(content || "");
 
+  const [minW, minH] = WIDGET_MIN_SIZES.notepad;
   const [size, setSize] = useState({
-    width: initialW || 250,
-    height: initialH || 180,
+    width: Math.max(initialW || 250, minW),
+    height: Math.max(initialH || 180, minH),
   });
-  const [minHeight, setMinHeight] = useState(150);
+  const [minHeight, setMinHeight] = useState(minH);
   const { updateWidget } = useDashboard();
 
   const adjustSize = useCallback(() => {
@@ -83,7 +85,7 @@ const DefaultNotepad = ({
         <ResizableWrapper
           width={size.width}
           height={size.height}
-          minConstraints={[150, minHeight]}
+          minConstraints={[minW, minHeight]}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
