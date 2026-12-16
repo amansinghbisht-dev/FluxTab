@@ -22,38 +22,13 @@ import {
   saveWallpaperBlob,
 } from "../utils/fluxStorage";
 
-const DEFAULT_SEARCH_ENGINES = [
-  {
-    snippet: "yt",
-    name: "YouTube",
-    homeLink: "https://www.youtube.com",
-    searchTag: "/results?search_query=",
-  },
-  {
-    snippet: "g",
-    name: "Google",
-    homeLink: "https://www.google.com",
-    searchTag: "/search?q=",
-  },
-  {
-    snippet: "b",
-    name: "Bing",
-    homeLink: "https://www.bing.com",
-    searchTag: "/search?q=",
-  },
-  {
-    snippet: "wk",
-    name: "Wikipedia",
-    homeLink: "https://en.wikipedia.org",
-    searchTag: "/wiki/Special:Search?search=",
-  },
-  {
-    snippet: "gh",
-    name: "GitHub",
-    homeLink: "https://github.com",
-    searchTag: "/search?q=",
-  },
-];
+import {
+  DEFAULT_ACTIVE_PROFILE_ID,
+  DEFAULT_ENGINE_SNIPPET,
+  DEFAULT_INITIAL_PROFILES,
+  DEFAULT_SEARCH_ENGINES,
+  DEFAULT_WORKSPACE_VIEWPORT,
+} from "../constants/defaultWorkspace";
 
 const DEFAULT_SETTINGS = {
   gridSnap: 0, // 0 = free, 8, 16, 24
@@ -177,24 +152,39 @@ function getInitialWorkspaceState() {
     return { profiles: valid, activeProfileId: active.id };
   }
 
-  const legacyWidgets = normalizeWidgets(readStorage("fluxtab_widgets", []));
-  const legacyThemeRaw = readStorage("fluxtab_theme", DEFAULT_THEME);
-  const legacyTheme =
-    legacyThemeRaw && typeof legacyThemeRaw === "object"
-      ? { ...DEFAULT_THEME, ...legacyThemeRaw }
-      : { ...DEFAULT_THEME };
+  const rawLegacyWidgets = readStorage("fluxtab_widgets", null);
+  const rawLegacyTheme = readStorage("fluxtab_theme", null);
+
+  if (rawLegacyWidgets !== null || rawLegacyTheme !== null) {
+    const legacyWidgets = normalizeWidgets(rawLegacyWidgets || []);
+    const legacyTheme =
+      rawLegacyTheme && typeof rawLegacyTheme === "object"
+        ? { ...DEFAULT_THEME, ...rawLegacyTheme }
+        : { ...DEFAULT_THEME };
+
+    return {
+      profiles: [
+        {
+          id: "default",
+          name: "Default",
+          widgets: legacyWidgets,
+          theme: legacyTheme,
+        },
+      ],
+      activeProfileId: "default",
+    };
+  }
 
   return {
-    profiles: [
-      {
-        id: "default",
-        name: "Default",
-        widgets: legacyWidgets,
-        theme: legacyTheme,
-      },
-    ],
-    activeId: "default",
-    activeProfileId: "default",
+    profiles: DEFAULT_INITIAL_PROFILES.map((profile) => ({
+      ...profile,
+      widgets: normalizeWidgets(
+        JSON.parse(JSON.stringify(profile.widgets)),
+        DEFAULT_WORKSPACE_VIEWPORT,
+      ),
+      theme: { ...DEFAULT_THEME, ...profile.theme },
+    })),
+    activeProfileId: DEFAULT_ACTIVE_PROFILE_ID,
   };
 }
 
@@ -230,8 +220,8 @@ export function DashboardProvider({ children }) {
   });
 
   const [defaultEngine, setDefaultEngine] = useState(() => {
-    const saved = readStorage("fluxtab_defaultEngine", "b");
-    return typeof saved === "string" && saved ? saved : "b";
+    const saved = readStorage("fluxtab_defaultEngine", DEFAULT_ENGINE_SNIPPET);
+    return typeof saved === "string" && saved ? saved : DEFAULT_ENGINE_SNIPPET;
   });
 
   // Hydrate installed custom widgets & IndexedDB wallpapers on mount, and migrate inline wallpapers
@@ -254,7 +244,12 @@ export function DashboardProvider({ children }) {
           migratedIds[p.id] = newWpId;
         } else if (wpId) {
           const blob = await getWallpaperBlob(wpId);
-          if (blob) loadedMap[wpId] = blob;
+          if (blob) {
+            loadedMap[wpId] = blob;
+          } else if (inlineUrl) {
+            await saveWallpaperBlob(wpId, inlineUrl);
+            loadedMap[wpId] = inlineUrl;
+          }
         }
       }
 
@@ -820,6 +815,13 @@ export function DashboardProvider({ children }) {
         { w: vw, h: vh },
       );
       const nextTheme = { ...DEFAULT_THEME, ...(preset.theme || {}) };
+      if (nextTheme.wallpaperDataUrl) {
+        const wpId = nextTheme.wallpaperId || makeId("wp");
+        setWallpaperCache((prev) => ({ ...prev, [wpId]: nextTheme.wallpaperDataUrl }));
+        saveWallpaperBlob(wpId, nextTheme.wallpaperDataUrl);
+        nextTheme.wallpaperId = wpId;
+        nextTheme.wallpaperDataUrl = "";
+      }
       historyRef.current = { past: [], future: [] };
       syncHistoryFlags();
 
