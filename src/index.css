@@ -50,6 +50,40 @@ body,
   border-color: var(--ft-border-focus);
 }
 
+.ft-widget-frameless {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: var(--ft-label-shadow);
+}
+
+.ft-widget-frameless:focus-within {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
+.ft-frameless-chrome {
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+
+.ft-frame-group:hover .ft-frameless-chrome,
+.ft-frame-group:focus-within .ft-frameless-chrome,
+[data-edit-mode="true"] .ft-frameless-chrome {
+  opacity: 1;
+}
+
+.ft-edit-frameless-outline {
+  outline: 1px dashed var(--ft-border);
+  outline-offset: 2px;
+}
+
+.ft-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 .ft-inspector-shell {
   background-color: var(--ft-inspector-bg);
   border: 1px solid var(--ft-border);
@@ -125,20 +159,23 @@ select option {
   opacity: 0;
 }
 
-.ft-frameless-resizable:hover .react-resizable-handle {
-  opacity: 0.75;
+.ft-frameless-resizable:hover .react-resizable-handle,
+[data-edit-mode="true"] .ft-frameless-resizable .react-resizable-handle {
+  opacity: 0.85;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ft-pressable,
   .ft-popover-enter,
-  .ft-widget-shell {
+  .ft-widget-shell,
+  .ft-frameless-chrome {
     transition: none !important;
   }
 }
 
 [data-reduced-motion="true"] .ft-pressable,
 [data-reduced-motion="true"] .ft-popover-enter,
-[data-reduced-motion="true"] .ft-widget-shell {
+[data-reduced-motion="true"] .ft-widget-shell,
+[data-reduced-motion="true"] .ft-frameless-chrome {
   transition: none !important;
 }

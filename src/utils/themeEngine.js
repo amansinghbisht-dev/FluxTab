@@ -93,6 +93,9 @@ export const DEFAULT_THEME = {
   wallpaperDataUrl: "",
   wallpaperUrl: "",
   wallpaperFit: "cover", // "cover" | "contain" | "center"
+  wallpaperZoom: 1, // 1..2 scale
+  wallpaperPosX: 50, // 0..100 %
+  wallpaperPosY: 50, // 0..100 %
   wallpaperBlur: 0,
   canvasPattern: "none", // "none" | "dots" | "grid"
   dim: 0.45,

@@ -1,6 +1,15 @@
 import { getFontCss, hexToRgb } from "./themeEngine";
 
+export const CONTAINER_MODES = [
+  { id: "glass", label: "Glass" },
+  { id: "smoked", label: "Smoked" },
+  { id: "solid", label: "Solid" },
+  { id: "outline", label: "Outline" },
+  { id: "frameless", label: "Frameless" },
+];
+
 export const DEFAULT_WIDGET_STYLE = {
+  containerMode: "glass", // "glass" | "smoked" | "solid" | "outline" | "frameless"
   surfaceColor: "",
   textColor: "",
   accentColor: "",
@@ -27,12 +36,13 @@ export function resolveWidgetStyleConfig(style) {
 }
 
 /**
- * Extracts only cross-widget visual properties (colors, glass, border, shadow, font)
+ * Extracts cross-widget visual properties (containerMode, colors, glass, border, shadow, font)
  * so "Sync Glass & Colors" does not overwrite widget-specific layout props like showHeader.
  */
 export function pickSharedGlassStyle(rawStyle) {
   if (!rawStyle) return undefined;
   const keys = [
+    "containerMode",
     "surfaceColor",
     "textColor",
     "accentColor",
@@ -53,34 +63,55 @@ export function pickSharedGlassStyle(rawStyle) {
 
 /**
  * Computes inline CSS properties and local CSS variable overrides for a widget shell
- * so any custom surface color, opacity, blur, radius, border, shadow, font, or accent
- * overrides the global theme cleanly on that widget alone.
+ * so containerMode and any custom color, opacity, blur, radius, border, shadow, font, or accent
+ * override the global theme cleanly on that widget alone.
  */
 export function getWidgetShellStyle(rawStyle) {
   const cfg = resolveWidgetStyleConfig(rawStyle);
+  const mode = cfg.containerMode || "glass";
+
   const inline = {
     borderRadius: `${cfg.radius}px`,
-    borderWidth: `${cfg.borderWidth}px`,
-    borderStyle: cfg.borderWidth > 0 ? "solid" : "none",
-    boxShadow: SHADOW_MAP[cfg.shadow] ?? SHADOW_MAP.deep,
+    borderWidth: mode === "frameless" ? "0px" : `${cfg.borderWidth}px`,
+    borderStyle:
+      mode === "frameless" ? "none" : cfg.borderWidth > 0 ? "solid" : "none",
+    boxShadow:
+      mode === "frameless" || mode === "outline"
+        ? "none"
+        : SHADOW_MAP[cfg.shadow] ?? SHADOW_MAP.deep,
   };
 
-  if (cfg.surfaceColor) {
+  let effectiveOpacity = cfg.bgOpacity ?? 0.58;
+  if (mode === "smoked" && effectiveOpacity === 0.58) {
+    effectiveOpacity = 0.82;
+  } else if (mode === "solid" && effectiveOpacity === 0.58) {
+    effectiveOpacity = 0.98;
+  } else if (mode === "outline" || mode === "frameless") {
+    effectiveOpacity = 0;
+  }
+
+  if (mode === "frameless") {
+    inline.backgroundColor = "transparent";
+    inline.backdropFilter = "none";
+    inline.WebkitBackdropFilter = "none";
+  } else if (mode === "outline") {
+    inline.backgroundColor = "transparent";
+    inline.backdropFilter = "none";
+    inline.WebkitBackdropFilter = "none";
+  } else if (cfg.surfaceColor) {
     const { r, g, b } = hexToRgb(cfg.surfaceColor);
-    const alpha = Math.max(0, Math.min(1, cfg.bgOpacity ?? 0.58));
+    const alpha = Math.max(0, Math.min(1, effectiveOpacity));
     inline.backgroundColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  } else if (
-    cfg.bgOpacity !== null &&
-    cfg.bgOpacity !== undefined &&
-    cfg.bgOpacity !== 0.58
-  ) {
-    const alpha = Math.max(0, Math.min(1, cfg.bgOpacity));
+  } else if (mode !== "glass" || effectiveOpacity !== 0.58) {
+    const alpha = Math.max(0, Math.min(1, effectiveOpacity));
     inline.backgroundColor = `rgba(var(--ft-surface-rgb, 15, 23, 42), ${alpha})`;
   }
 
-  if (cfg.blur !== null && cfg.blur !== undefined) {
-    inline.backdropFilter = `blur(${cfg.blur}px)`;
-    inline.WebkitBackdropFilter = `blur(${cfg.blur}px)`;
+  if (mode !== "frameless" && mode !== "outline") {
+    if (cfg.blur !== null && cfg.blur !== undefined) {
+      inline.backdropFilter = `blur(${cfg.blur}px)`;
+      inline.WebkitBackdropFilter = `blur(${cfg.blur}px)`;
+    }
   }
 
   if (cfg.textColor) {
@@ -88,7 +119,7 @@ export function getWidgetShellStyle(rawStyle) {
     inline.color = cfg.textColor;
   }
 
-  if (cfg.borderColor) {
+  if (cfg.borderColor && mode !== "frameless") {
     inline["--ft-border"] = cfg.borderColor;
     inline.borderColor = cfg.borderColor;
   }
