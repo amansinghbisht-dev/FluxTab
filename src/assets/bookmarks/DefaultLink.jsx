@@ -30,6 +30,7 @@ const DefaultLink = ({
   iconType = "favicon",
   iconValue = "",
   tileShape = "rounded",
+  linkStyle = "tile", // "tile" | "text"
   showLabel = true,
   widgetStyle,
   onGuidesChange,
@@ -101,6 +102,43 @@ const DefaultLink = ({
       e.preventDefault();
     }
   };
+
+  if (linkStyle === "text") {
+    return (
+      <DraggableWrapper
+        defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
+        onStart={handleDragStart}
+        onDrag={handleDrag}
+        onStop={handleDragStop}
+        onGuidesChange={onGuidesChange}
+        id={id}
+        zIndex={zIndex}
+      >
+        <a
+          href={normalizedUrl}
+          target={openInNewTab ? "_blank" : undefined}
+          rel={openInNewTab ? "noopener noreferrer" : undefined}
+          onClick={handleClick}
+          draggable={false}
+          style={{
+            ...shellStyle,
+            fontSize: `${widgetStyle?.textSize || 14}px`,
+          }}
+          className={`ft-pressable ft-widget-shell inline-flex items-center gap-2 px-3 py-1.5 rounded-full cursor-grab active:cursor-grabbing select-none focus:outline-none hover:brightness-110 ${
+            isFrameless ? "ft-widget-frameless px-1" : "shadow-lg"
+          } ${isFrameless && isEditing ? "ft-edit-frameless-outline" : ""}`}
+        >
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{
+              backgroundColor: shellStyle["--ft-accent"] || "var(--ft-accent)",
+            }}
+          />
+          <span className="font-medium whitespace-nowrap">{displayName}</span>
+        </a>
+      </DraggableWrapper>
+    );
+  }
 
   return (
     <DraggableWrapper

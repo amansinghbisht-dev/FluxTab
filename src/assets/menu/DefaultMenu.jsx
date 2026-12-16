@@ -45,29 +45,42 @@ const DefaultMenu = ({
       const id = normalizeWidgetId(null, opt.type);
       const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
       const vh = typeof window !== "undefined" ? window.innerHeight : 720;
-      const barW =
-        vw < 640 ? Math.min(vw * 0.86, 540) : Math.min(vw * 0.56, 560);
-      const prefX = Math.max(16, Math.round((vw - barW) / 2));
-      const prefY = Math.max(48, Math.round(vh * 0.14));
-      const spot = findOpenSpot(widgets, barW, 88, prefX, prefY);
+      const isSearch = opt.type === "searchbar";
+      const spawnW = isSearch
+        ? vw < 640
+          ? Math.min(vw * 0.86, 540)
+          : Math.min(vw * 0.56, 560)
+        : opt.defaultSize?.w || 260;
+      const spawnH = opt.defaultSize?.h || 84;
+      const prefX = Math.max(16, Math.round((vw - spawnW) / 2));
+      const prefY = isSearch
+        ? Math.max(48, Math.round(vh * 0.14))
+        : Math.max(48, Math.round(vh - spawnH - 48));
+      const spot = findOpenSpot(widgets, spawnW, spawnH, prefX, prefY);
 
       setWidgets((prev) => [
         ...prev,
         {
           id,
           type: opt.type,
+          ...(opt.defaultProps
+            ? JSON.parse(JSON.stringify(opt.defaultProps))
+            : {}),
+          ...(isSearch ? { showHints: true } : {}),
           x: spot.x,
           y: spot.y,
           anchor: computeAnchorFromPosition(
             spot.x,
             spot.y,
-            barW,
-            88,
-            { horizontal: "center", vertical: "top" },
+            spawnW,
+            spawnH,
+            {
+              horizontal: "center",
+              vertical: isSearch ? "top" : "bottom",
+            },
             vw,
             vh,
           ),
-          showHints: true,
         },
       ]);
       setIsAddMenuOpen(false);

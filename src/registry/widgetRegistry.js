@@ -2,6 +2,7 @@ import { lazy } from "react";
 import {
   Bookmark,
   Clock,
+  LayoutGrid,
   ListTodo,
   Search,
   Sparkles,
@@ -12,7 +13,15 @@ import DefaultSearchbar from "../assets/Searchbar/default";
 import DefaultChecklist from "../assets/checklist/Default";
 import DefaultClock from "../assets/clock/DefaultClock";
 import DefaultLink from "../assets/bookmarks/DefaultLink";
+import DefaultDock from "../assets/dock/DefaultDock";
 import { WIDGET_MIN_SIZES, clampWidgetSize } from "../constants/widgetSizes";
+
+const DEFAULT_DOCK_ITEMS = [
+  { id: "dock-gh", label: "GitHub", url: "https://github.com", iconType: "favicon" },
+  { id: "dock-yt", label: "YouTube", url: "https://www.youtube.com", iconType: "favicon" },
+  { id: "dock-wk", label: "Wikipedia", url: "https://en.wikipedia.org", iconType: "favicon" },
+  { id: "dock-mail", label: "Gmail", url: "https://mail.google.com", iconType: "favicon" },
+];
 
 const DefaultAnchor3D = lazy(
   () => import("../assets/anchor3d/DefaultAnchor3D"),
@@ -153,7 +162,10 @@ export const WIDGET_REGISTRY = {
     supportsTitle: false,
     supportsHeader: false,
     supportsContainerModes: true,
-    styles: [],
+    styles: [
+      { id: "tile", label: "Icon Tile" },
+      { id: "text", label: "Minimal Text" },
+    ],
     configSchema: [],
     component: DefaultLink,
     mapProps: (w) => ({
@@ -168,7 +180,48 @@ export const WIDGET_REGISTRY = {
       iconType: w.iconType,
       iconValue: w.iconValue,
       tileShape: w.tileShape,
+      linkStyle: w.linkStyle,
       showLabel: w.showLabel,
+      widgetStyle: w.style,
+    }),
+  },
+  dock: {
+    type: "dock",
+    label: "App Dock",
+    addLabel: "Add App Dock",
+    icon: LayoutGrid,
+    colorClass: "text-indigo-200 hover:text-indigo-100",
+    placementMode: "spawn",
+    resizable: false,
+    minSize: [200, 68],
+    defaultSize: { w: 260, h: 72 },
+    defaultProps: {
+      items: DEFAULT_DOCK_ITEMS,
+      orientation: "horizontal",
+      iconSize: 44,
+      showLabels: false,
+      magnify: true,
+    },
+    supportsTitle: false,
+    supportsHeader: false,
+    supportsContainerModes: true,
+    styles: [
+      { id: "horizontal", label: "Horizontal Dock" },
+      { id: "vertical", label: "Vertical Dock" },
+    ],
+    configSchema: [],
+    component: DefaultDock,
+    mapProps: (w) => ({
+      id: w.id,
+      initialX: w.x,
+      initialY: w.y,
+      zIndex: w.zIndex,
+      items: w.items,
+      orientation: w.orientation,
+      iconSize: w.iconSize,
+      showLabels: w.showLabels,
+      magnify: w.magnify,
+      openInNewTab: w.openInNewTab,
       widgetStyle: w.style,
     }),
   },

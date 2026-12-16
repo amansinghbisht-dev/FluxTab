@@ -111,22 +111,30 @@ const QuickPalette = ({ isOpen, onClose, onOpenAddLink }) => {
             onOpenAddLink?.();
           } else if (opt.placementMode === "spawn") {
             const id = normalizeWidgetId(null, opt.type);
-            const barW =
-              typeof window !== "undefined"
-                ? Math.min(window.innerWidth * 0.56, 560)
-                : 540;
-            const prefX =
-              typeof window !== "undefined"
-                ? Math.max(16, Math.round((window.innerWidth - barW) / 2))
-                : 24;
-            const prefY =
-              typeof window !== "undefined"
-                ? Math.max(48, Math.round(window.innerHeight * 0.14))
-                : 48;
-            const spot = findOpenSpot(widgets, barW, 88, prefX, prefY);
+            const isSearch = opt.type === "searchbar";
+            const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+            const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+            const spawnW = isSearch
+              ? Math.min(vw * 0.56, 560)
+              : opt.defaultSize?.w || 260;
+            const spawnH = opt.defaultSize?.h || 84;
+            const prefX = Math.max(16, Math.round((vw - spawnW) / 2));
+            const prefY = isSearch
+              ? Math.max(48, Math.round(vh * 0.14))
+              : Math.max(48, Math.round(vh - spawnH - 48));
+            const spot = findOpenSpot(widgets, spawnW, spawnH, prefX, prefY);
             setWidgets((prev) => [
               ...prev,
-              { id, type: opt.type, x: spot.x, y: spot.y, showHints: true },
+              {
+                id,
+                type: opt.type,
+                ...(opt.defaultProps
+                  ? JSON.parse(JSON.stringify(opt.defaultProps))
+                  : {}),
+                ...(isSearch ? { showHints: true } : {}),
+                x: spot.x,
+                y: spot.y,
+              },
             ]);
           } else {
             setSelectedWidget(null);

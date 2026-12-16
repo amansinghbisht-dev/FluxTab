@@ -23,6 +23,14 @@ export function snapToGrid(value, gridSnap = 0) {
  */
 export function getWidgetBounds(widget, vw = 1280) {
   if (!widget) return { x: 0, y: 0, w: 200, h: 160 };
+  if (widget.type === "dock") {
+    const count = Math.max(1, Array.isArray(widget.items) ? widget.items.length : 4);
+    const tile = widget.iconSize || 44;
+    const isVert = widget.orientation === "vertical";
+    const w = isVert ? tile + 28 : count * (tile + 8) + 20;
+    const h = isVert ? count * (tile + 8) + 20 : tile + (widget.showLabels ? 42 : 24);
+    return { x: widget.x ?? 0, y: widget.y ?? 0, w, h };
+  }
   const w =
     widget.type === "searchbar"
       ? Math.min(vw * 0.88, widget.w || 540)

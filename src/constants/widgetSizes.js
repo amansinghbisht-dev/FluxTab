@@ -3,6 +3,7 @@ export const WIDGET_MIN_SIZES = {
   checklist: [280, 200],
   clock: [220, 170],
   anchor3d: [180, 180],
+  dock: [200, 68],
 };
 
 export function clampWidgetSize(type, width, height) {

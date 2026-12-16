@@ -10,9 +10,19 @@ export const FONT_PRESETS = [
     css: '"Trebuchet MS", "Segoe UI", ui-sans-serif, system-ui, sans-serif',
   },
   {
+    id: "display",
+    label: "Geometric",
+    css: '"Bahnschrift", "Avenir Next", "Century Gothic", ui-sans-serif, sans-serif',
+  },
+  {
     id: "serif",
     label: "Editorial Serif",
     css: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  },
+  {
+    id: "slab",
+    label: "Classic Slab",
+    css: '"Rockwell", "Courier New", ui-serif, Georgia, serif',
   },
   {
     id: "mono",
