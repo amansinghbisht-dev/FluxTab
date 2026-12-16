@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { getWidgetShellStyle } from "../../utils/widgetStyles";
+import { LINK_LUCIDE_ICONS } from "../../constants/linkIcons";
 
 function getHostname(url) {
   try {
@@ -10,6 +11,12 @@ function getHostname(url) {
     return "";
   }
 }
+
+const SHAPE_RADIUS_CLASS = {
+  rounded: "rounded-2xl",
+  circle: "rounded-full",
+  square: "rounded-md",
+};
 
 const DefaultLink = ({
   id,
@@ -20,10 +27,14 @@ const DefaultLink = ({
   url,
   openInNewTab = false,
   iconSize = 56,
+  iconType = "favicon",
+  iconValue = "",
+  tileShape = "rounded",
+  showLabel = true,
   widgetStyle,
 }) => {
   const { uiMode, updateWidget } = useDashboard();
-  const [faviconFailed, setFaviconFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState("");
   const dragStartRef = useRef({ x: 0, y: 0 });
   const didDragRef = useRef(false);
 
@@ -34,6 +45,7 @@ const DefaultLink = ({
   const faviconUrl = hostname
     ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`
     : "";
+  const faviconFailed = failedUrl === faviconUrl;
 
   const displayName = label?.trim() || hostname.replace(/^www\./, "") || "Link";
   const initial = displayName.slice(0, 1).toUpperCase();
@@ -44,6 +56,18 @@ const DefaultLink = ({
   const labelSize = widgetStyle?.textSize
     ? Math.max(10, Math.min(20, widgetStyle.textSize))
     : 12;
+
+  const lucideEntry =
+    LINK_LUCIDE_ICONS.find((item) => item.id === iconValue) ||
+    LINK_LUCIDE_ICONS[0];
+  const LucideIcon = lucideEntry.Icon;
+
+  const radiusOverride =
+    tileShape === "circle"
+      ? "9999px"
+      : tileShape === "square"
+        ? "8px"
+        : shellStyle.borderRadius;
 
   const handleDragStart = (event, data) => {
     dragStartRef.current = { x: data.x, y: data.y };
@@ -96,18 +120,35 @@ const DefaultLink = ({
         <div
           style={{
             ...shellStyle,
+            borderRadius: radiusOverride,
             width: `${tileSize}px`,
             height: `${tileSize}px`,
           }}
-          className="ft-pressable ft-widget-shell rounded-2xl shadow-xl flex items-center justify-center overflow-hidden group-hover:-translate-y-0.5 transition-transform duration-150"
+          className={`ft-pressable ft-widget-shell ${SHAPE_RADIUS_CLASS[tileShape] || "rounded-2xl"} shadow-xl flex items-center justify-center overflow-hidden group-hover:-translate-y-0.5 transition-transform duration-150`}
         >
-          {faviconUrl && !faviconFailed ? (
+          {iconType === "emoji" && iconValue?.trim() ? (
+            <span
+              style={{ fontSize: `${Math.round(tileSize * 0.48)}px` }}
+              className="leading-none pointer-events-none select-none"
+            >
+              {iconValue.trim()}
+            </span>
+          ) : iconType === "lucide" ? (
+            <LucideIcon
+              style={{
+                width: `${imgSize}px`,
+                height: `${imgSize}px`,
+                color: shellStyle["--ft-accent"] || "var(--ft-accent)",
+              }}
+              className="pointer-events-none"
+            />
+          ) : faviconUrl && !faviconFailed ? (
             <img
               src={faviconUrl}
               alt={`${displayName} icon`}
               draggable={false}
               referrerPolicy="no-referrer"
-              onError={() => setFaviconFailed(true)}
+              onError={() => setFailedUrl(faviconUrl)}
               style={{ width: `${imgSize}px`, height: `${imgSize}px` }}
               className="rounded-lg object-contain pointer-events-none"
             />
@@ -127,15 +168,18 @@ const DefaultLink = ({
           )}
         </div>
 
-        <span
-          style={{
-            fontSize: `${labelSize}px`,
-            color: shellStyle["--ft-text"] || "var(--ft-text)",
-          }}
-          className="font-medium text-center leading-tight line-clamp-2 max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] pointer-events-none"
-        >
-          {displayName}
-        </span>
+        {showLabel && (
+          <span
+            style={{
+              fontSize: `${labelSize}px`,
+              color: shellStyle["--ft-text"] || "var(--ft-text)",
+              textShadow: "var(--ft-label-shadow)",
+            }}
+            className="font-medium text-center leading-tight line-clamp-2 max-w-full pointer-events-none"
+          >
+            {displayName}
+          </span>
+        )}
       </a>
     </DraggableWrapper>
   );

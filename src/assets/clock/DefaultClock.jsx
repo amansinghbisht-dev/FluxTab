@@ -3,14 +3,12 @@ import { Clock as ClockIcon, Pause, Play, RotateCcw, Timer } from "lucide-react"
 import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
-import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
+import { WIDGET_MIN_SIZES, clampWidgetSize } from "../../constants/widgetSizes";
+import { snapToGrid } from "../../utils/layoutHelpers";
 import {
   getWidgetHeaderMetrics,
   getWidgetShellStyle,
 } from "../../utils/widgetStyles";
-
-const FOCUS_SECONDS = 25 * 60;
-const BREAK_SECONDS = 5 * 60;
 
 function playGentleChime() {
   try {
@@ -34,6 +32,115 @@ function playGentleChime() {
   }
 }
 
+function getTimeParts(now, timezone) {
+  if (!timezone || timezone === "local") {
+    return {
+      hours: now.getHours(),
+      minutes: now.getMinutes(),
+      seconds: now.getSeconds(),
+    };
+  }
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour12: false,
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }).formatToParts(now);
+    const map = {};
+    for (const p of parts) map[p.type] = parseInt(p.value, 10);
+    return {
+      hours: map.hour % 24,
+      minutes: map.minute || 0,
+      seconds: map.second || 0,
+    };
+  } catch {
+    return {
+      hours: now.getHours(),
+      minutes: now.getMinutes(),
+      seconds: now.getSeconds(),
+    };
+  }
+}
+
+const AnalogClockFace = ({ hours, minutes, seconds, showSeconds, size }) => {
+  const hourAngle = ((hours % 12) + minutes / 60) * 30;
+  const minAngle = (minutes + seconds / 60) * 6;
+  const secAngle = seconds * 6;
+  const dim = Math.max(88, Math.min(180, size));
+
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      style={{ width: `${dim}px`, height: `${dim}px` }}
+      className="select-none shrink-0"
+      aria-hidden="true"
+    >
+      <circle
+        cx="60"
+        cy="60"
+        r="54"
+        fill="none"
+        stroke="var(--ft-border)"
+        strokeWidth="2"
+      />
+      {Array.from({ length: 12 }).map((_, i) => {
+        const angle = (i * 30 * Math.PI) / 180;
+        const x1 = 60 + Math.sin(angle) * 46;
+        const y1 = 60 - Math.cos(angle) * 46;
+        const x2 = 60 + Math.sin(angle) * 51;
+        const y2 = 60 - Math.cos(angle) * 51;
+        return (
+          <line
+            key={i}
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke="var(--ft-muted)"
+            strokeWidth={i % 3 === 0 ? "2" : "1"}
+            strokeLinecap="round"
+          />
+        );
+      })}
+      <line
+        x1="60"
+        y1="60"
+        x2="60"
+        y2="32"
+        stroke="var(--ft-text)"
+        strokeWidth="3"
+        strokeLinecap="round"
+        transform={`rotate(${hourAngle} 60 60)`}
+      />
+      <line
+        x1="60"
+        y1="60"
+        x2="60"
+        y2="20"
+        stroke="var(--ft-text)"
+        strokeWidth="2"
+        strokeLinecap="round"
+        transform={`rotate(${minAngle} 60 60)`}
+      />
+      {showSeconds && (
+        <line
+          x1="60"
+          y1="66"
+          x2="60"
+          y2="16"
+          stroke="var(--ft-accent)"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          transform={`rotate(${secAngle} 60 60)`}
+        />
+      )}
+      <circle cx="60" cy="60" r="3" fill="var(--ft-accent)" />
+    </svg>
+  );
+};
+
 const DefaultClock = ({
   id,
   initialX,
@@ -44,9 +151,18 @@ const DefaultClock = ({
   title,
   use24h = false,
   showSeconds = true,
+  clockStyle = "digital",
+  dateFormat = "short",
+  timezone = "local",
+  focusMinutes = 25,
+  breakMinutes = 5,
+  autoStartNext = false,
+  soundEnabled = true,
+  defaultTab = "clock",
   widgetStyle,
 }) => {
-  const { updateWidget } = useDashboard();
+  const { updateWidget, settings } = useDashboard();
+  const gridSnap = settings?.gridSnap || 0;
   const [minW, minH] = WIDGET_MIN_SIZES.clock;
   const [liveSize, setLiveSize] = useState(null);
   const size = liveSize ?? {
@@ -54,10 +170,14 @@ const DefaultClock = ({
     height: Math.max(initialH || 200, minH),
   };
 
+  const focusSec = Math.max(1, Math.min(120, focusMinutes || 25)) * 60;
+  const breakSec = Math.max(1, Math.min(60, breakMinutes || 5)) * 60;
+
   const [now, setNow] = useState(() => new Date());
-  const [tab, setTab] = useState("clock");
+  const [tab, setTab] = useState(defaultTab);
   const [phase, setPhase] = useState("focus");
-  const [secondsLeft, setSecondsLeft] = useState(FOCUS_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(focusSec);
+  const [hasStarted, setHasStarted] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const phaseRef = useRef(phase);
 
@@ -81,38 +201,68 @@ const DefaultClock = ({
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          playGentleChime();
+          if (soundEnabled) playGentleChime();
           const nextPhase = phaseRef.current === "focus" ? "break" : "focus";
           setPhase(nextPhase);
-          setIsRunning(false);
-          return nextPhase === "focus" ? FOCUS_SECONDS : BREAK_SECONDS;
+          if (!autoStartNext) {
+            setIsRunning(false);
+            setHasStarted(false);
+          }
+          return nextPhase === "focus" ? focusSec : breakSec;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [isRunning]);
+  }, [isRunning, focusSec, breakSec, autoStartNext, soundEnabled]);
 
-  const timeString = now.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(showSeconds ? { second: "2-digit" } : {}),
-    hour12: !use24h,
-  });
+  const tzOption =
+    timezone && timezone !== "local" ? { timeZone: timezone } : {};
 
-  const dateString = now.toLocaleDateString([], {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  let timeString;
+  let dateString = "";
+  try {
+    timeString = now.toLocaleTimeString([], {
+      ...tzOption,
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(showSeconds ? { second: "2-digit" } : {}),
+      hour12: !use24h,
+    });
 
-  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-  const secs = String(secondsLeft % 60).padStart(2, "0");
+    if (dateFormat !== "hidden") {
+      dateString = now.toLocaleDateString(
+        [],
+        dateFormat === "long"
+          ? { ...tzOption, weekday: "long", month: "long", day: "numeric" }
+          : dateFormat === "numeric"
+            ? { ...tzOption, year: "numeric", month: "2-digit", day: "2-digit" }
+            : { ...tzOption, weekday: "short", month: "short", day: "numeric" },
+      );
+    }
+  } catch {
+    timeString = now.toLocaleTimeString();
+  }
+
+  const timeParts = getTimeParts(now, timezone);
+  const effectiveSeconds =
+    isRunning || hasStarted
+      ? secondsLeft
+      : phase === "focus"
+        ? focusSec
+        : breakSec;
+  const mins = String(Math.floor(effectiveSeconds / 60)).padStart(2, "0");
+  const secs = String(effectiveSeconds % 60).padStart(2, "0");
 
   const handleResize = (event, { size: newSize }) => setLiveSize(newSize);
   const handleResizeStop = (event, { size: newSize }) => {
     setLiveSize(null);
-    updateWidget(id, { w: newSize.width, h: newSize.height });
+    const snapped = clampWidgetSize(
+      "clock",
+      gridSnap ? snapToGrid(newSize.width, gridSnap) : newSize.width,
+      gridSnap ? snapToGrid(newSize.height, gridSnap) : newSize.height,
+    );
+    updateWidget(id, { w: snapped.w, h: snapped.h });
   };
   const handleDragStop = (event, data) => {
     updateWidget(id, { x: data.x, y: data.y });
@@ -199,16 +349,35 @@ const DefaultClock = ({
             )}
 
             {tab === "clock" ? (
-              <div className="flex-1 flex flex-col items-center justify-center px-3 text-center select-none overflow-hidden min-w-0">
-                <div
-                  style={readoutSize ? { fontSize: `${readoutSize}px` } : undefined}
-                  className="text-2xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)] max-w-full truncate"
-                >
-                  {timeString}
-                </div>
-                <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] mt-1 max-w-full truncate">
-                  {dateString}
-                </div>
+              <div className="flex-1 flex flex-col items-center justify-center px-3 text-center select-none overflow-hidden min-w-0 gap-1">
+                {clockStyle === "analog" ? (
+                  <AnalogClockFace
+                    hours={timeParts.hours}
+                    minutes={timeParts.minutes}
+                    seconds={timeParts.seconds}
+                    showSeconds={showSeconds}
+                    size={Math.min(size.width, size.height) - 68}
+                  />
+                ) : (
+                  <div
+                    style={
+                      readoutSize ? { fontSize: `${readoutSize}px` } : undefined
+                    }
+                    className={`${
+                      clockStyle === "minimal"
+                        ? "text-3xl sm:text-5xl font-light tracking-tight"
+                        : "text-2xl sm:text-4xl font-semibold tracking-tight"
+                    } tabular-nums text-[var(--ft-text)] max-w-full truncate`}
+                  >
+                    {timeString}
+                  </div>
+                )}
+
+                {dateFormat !== "hidden" && dateString && (
+                  <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] max-w-full truncate">
+                    {dateString}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center px-4 gap-3 no-drag">
@@ -217,8 +386,9 @@ const DefaultClock = ({
                     type="button"
                     onClick={() => {
                       setIsRunning(false);
+                      setHasStarted(false);
                       setPhase("focus");
-                      setSecondsLeft(FOCUS_SECONDS);
+                      setSecondsLeft(focusSec);
                     }}
                     className={`ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer ${
                       phase === "focus"
@@ -226,14 +396,15 @@ const DefaultClock = ({
                         : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
                     }`}
                   >
-                    Focus 25m
+                    Focus {focusMinutes || 25}m
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setIsRunning(false);
+                      setHasStarted(false);
                       setPhase("break");
-                      setSecondsLeft(BREAK_SECONDS);
+                      setSecondsLeft(breakSec);
                     }}
                     className={`ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer ${
                       phase === "break"
@@ -241,12 +412,14 @@ const DefaultClock = ({
                         : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
                     }`}
                   >
-                    Break 5m
+                    Break {breakMinutes || 5}m
                   </button>
                 </div>
 
                 <div
-                  style={readoutSize ? { fontSize: `${readoutSize}px` } : undefined}
+                  style={
+                    readoutSize ? { fontSize: `${readoutSize}px` } : undefined
+                  }
                   className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)] select-none"
                 >
                   {mins}:{secs}
@@ -256,7 +429,15 @@ const DefaultClock = ({
                   <button
                     type="button"
                     aria-label={isRunning ? "Pause timer" : "Start timer"}
-                    onClick={() => setIsRunning((r) => !r)}
+                    onClick={() => {
+                      if (!isRunning && !hasStarted) {
+                        setSecondsLeft(
+                          phase === "focus" ? focusSec : breakSec,
+                        );
+                        setHasStarted(true);
+                      }
+                      setIsRunning((r) => !r);
+                    }}
                     className="ft-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
                     style={{
                       backgroundColor: "var(--ft-accent)",
@@ -281,9 +462,8 @@ const DefaultClock = ({
                     aria-label="Reset timer"
                     onClick={() => {
                       setIsRunning(false);
-                      setSecondsLeft(
-                        phase === "focus" ? FOCUS_SECONDS : BREAK_SECONDS,
-                      );
+                      setHasStarted(false);
+                      setSecondsLeft(phase === "focus" ? focusSec : breakSec);
                     }}
                     className="ft-pressable p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
                   >

@@ -11,6 +11,10 @@ const DefaultSearchbar = ({
   initialW,
   zIndex,
   showHints = true,
+  showCommandHint = true,
+  openInNewTab = false,
+  placeholder = "",
+  pillShape = false,
   widgetStyle,
 }) => {
   const { searchEngines, defaultEngine, updateWidget } = useDashboard();
@@ -29,6 +33,14 @@ const DefaultSearchbar = ({
   const targetWidth = initialW || 540;
   const textSize = widgetStyle?.textSize;
 
+  const navigateTarget = (url) => {
+    if (openInNewTab) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      window.location.assign(url);
+    }
+  };
+
   const handleKeyDown = (e) => {
     if (e.key !== "Enter") return;
     if (!trimmed) return;
@@ -37,17 +49,23 @@ const DefaultSearchbar = ({
 
     if (activeEngine) {
       if (!restOfQuery) {
-        window.location.href = activeEngine.homeLink;
+        navigateTarget(activeEngine.homeLink);
       } else {
-        window.location.href = `${activeEngine.homeLink}${activeEngine.searchTag}${encodeURIComponent(restOfQuery)}`;
+        navigateTarget(
+          `${activeEngine.homeLink}${activeEngine.searchTag}${encodeURIComponent(restOfQuery)}`,
+        );
       }
       return;
     }
 
     if (fallbackEngine) {
-      window.location.href = `${fallbackEngine.homeLink}${fallbackEngine.searchTag}${encodeURIComponent(trimmed)}`;
+      navigateTarget(
+        `${fallbackEngine.homeLink}${fallbackEngine.searchTag}${encodeURIComponent(trimmed)}`,
+      );
     } else {
-      window.location.href = `https://www.bing.com/search?q=${encodeURIComponent(trimmed)}`;
+      navigateTarget(
+        `https://www.bing.com/search?q=${encodeURIComponent(trimmed)}`,
+      );
     }
   };
 
@@ -58,6 +76,10 @@ const DefaultSearchbar = ({
   const applySnippet = (snippet) => {
     setValue(`${snippet} `);
   };
+
+  const resolvedPlaceholder =
+    placeholder?.trim() ||
+    `Search ${fallbackEngine?.name || "web"} or type "yt ..." `;
 
   return (
     <DraggableWrapper
@@ -73,8 +95,13 @@ const DefaultSearchbar = ({
         }}
       >
         <div
-          style={shellStyle}
-          className="flex items-center w-full px-4 py-3 ft-widget-shell rounded-2xl shadow-2xl cursor-grab active:cursor-grabbing"
+          style={{
+            ...shellStyle,
+            ...(pillShape ? { borderRadius: "9999px" } : {}),
+          }}
+          className={`flex items-center w-full px-4 py-3 ft-widget-shell ${
+            pillShape ? "rounded-full" : "rounded-2xl"
+          } shadow-2xl cursor-grab active:cursor-grabbing`}
         >
           <Search className="w-5 h-5 text-[var(--ft-muted)] mr-3 shrink-0" />
 
@@ -95,7 +122,7 @@ const DefaultSearchbar = ({
             type="text"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={`Search ${fallbackEngine?.name || "web"} or type "yt ..." `}
+            placeholder={resolvedPlaceholder}
             aria-label="Smart Search"
             style={textSize ? { fontSize: `${textSize}px` } : undefined}
             className="w-full h-full bg-transparent border-none outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-base sm:text-lg font-medium no-drag"
@@ -104,12 +131,14 @@ const DefaultSearchbar = ({
             onKeyDown={handleKeyDown}
           />
 
-          <div
-            className="hidden sm:flex items-center justify-center px-2 py-1 ml-3 bg-white/5 rounded-md border border-[var(--ft-border)] shrink-0"
-            title="Type snippet + query (e.g. yt music)"
-          >
-            <Command className="w-3 h-3 text-[var(--ft-muted)]" />
-          </div>
+          {showCommandHint && (
+            <div
+              className="hidden sm:flex items-center justify-center px-2 py-1 ml-3 bg-white/5 rounded-md border border-[var(--ft-border)] shrink-0"
+              title="Type snippet + query (e.g. yt music)"
+            >
+              <Command className="w-3 h-3 text-[var(--ft-muted)]" />
+            </div>
+          )}
         </div>
 
         {showHints && searchEngines.length > 0 && (
@@ -119,7 +148,8 @@ const DefaultSearchbar = ({
                 key={engine.snippet}
                 type="button"
                 onClick={() => applySnippet(engine.snippet)}
-                className="ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium bg-black/25 hover:bg-black/40 border border-[var(--ft-border)] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
+                style={{ backgroundColor: "var(--ft-chip-bg)" }}
+                className="ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium hover:brightness-110 border border-[var(--ft-border)] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
                 title={`Search ${engine.name || engine.homeLink} with "${engine.snippet} ..."`}
               >
                 <span

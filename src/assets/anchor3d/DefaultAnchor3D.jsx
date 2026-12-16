@@ -4,7 +4,8 @@ import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { resolveThemeTokens } from "../../utils/themeEngine";
-import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
+import { WIDGET_MIN_SIZES, clampWidgetSize } from "../../constants/widgetSizes";
+import { snapToGrid } from "../../utils/layoutHelpers";
 
 let activeAnchorOwner = null;
 
@@ -32,7 +33,7 @@ const StaticAnchorFallback = ({ accent, variant }) => (
       strokeOpacity="0.65"
       transform="rotate(-24 80 80)"
     />
-    {variant === "gyro" ? (
+    {variant === "gyro" || variant === "sphere" ? (
       <>
         <circle
           cx="80"
@@ -74,10 +75,15 @@ const DefaultAnchor3D = ({
   initialH,
   zIndex,
   variant = "crystal",
+  renderStyle = "wireframe",
+  spinSpeed = 1,
+  modelScale = 1,
   autoSpin = true,
+  interactiveOrbit = true,
   widgetStyle,
 }) => {
-  const { updateWidget, theme } = useDashboard();
+  const { updateWidget, theme, settings, uiMode } = useDashboard();
+  const gridSnap = settings?.gridSnap || 0;
   const resolved = resolveThemeTokens(theme);
   const modelColor = widgetStyle?.accentColor || resolved.accent;
 
@@ -91,6 +97,8 @@ const DefaultAnchor3D = ({
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const materialRefs = useRef({ primary: null, secondary: null });
+  const spinOffsetRef = useRef({ x: 0, y: 0 });
+  const dragOrbitRef = useRef({ active: false, lastX: 0, lastY: 0 });
 
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== "undefined"
@@ -152,27 +160,58 @@ const DefaultAnchor3D = ({
     camera.position.z = 4.2;
 
     const group = new THREE.Group();
+    const clampedScale = Math.max(0.55, Math.min(1.6, modelScale || 1));
+    group.scale.setScalar(clampedScale);
     scene.add(group);
 
+    if (renderStyle !== "wireframe") {
+      const ambient = new THREE.AmbientLight(0xffffff, 0.65);
+      const dir = new THREE.DirectionalLight(0xffffff, 1.15);
+      dir.position.set(3, 4, 5);
+      scene.add(ambient, dir);
+    }
+
     const accentColor = new THREE.Color(modelColor);
-    const primaryMat = new THREE.MeshBasicMaterial({
-      color: accentColor,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.9,
-    });
-    const secondaryMat = new THREE.MeshBasicMaterial({
-      color: accentColor,
-      transparent: true,
-      opacity: 0.45,
-      side: THREE.DoubleSide,
-    });
+    const primaryMat =
+      renderStyle === "solid"
+        ? new THREE.MeshStandardMaterial({
+            color: accentColor,
+            roughness: 0.32,
+            metalness: 0.35,
+            transparent: true,
+            opacity: 0.88,
+          })
+        : new THREE.MeshBasicMaterial({
+            color: accentColor,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.9,
+          });
+
+    const secondaryMat =
+      renderStyle === "hybrid"
+        ? new THREE.MeshStandardMaterial({
+            color: accentColor,
+            roughness: 0.38,
+            metalness: 0.25,
+            transparent: true,
+            opacity: 0.32,
+            side: THREE.DoubleSide,
+          })
+        : new THREE.MeshBasicMaterial({
+            color: accentColor,
+            transparent: true,
+            opacity: 0.45,
+            side: THREE.DoubleSide,
+          });
     materialRefs.current = { primary: primaryMat, secondary: secondaryMat };
 
     if (variant === "torus") {
       const knotGeo = new THREE.TorusKnotGeometry(0.9, 0.26, 72, 12);
-      const knotMesh = new THREE.Mesh(knotGeo, primaryMat);
-      group.add(knotMesh);
+      group.add(new THREE.Mesh(knotGeo, primaryMat));
+      if (renderStyle === "hybrid") {
+        group.add(new THREE.Mesh(knotGeo, secondaryMat));
+      }
     } else if (variant === "gyro") {
       const outerGeo = new THREE.TorusGeometry(1.22, 0.035, 12, 64);
       const midGeo = new THREE.TorusGeometry(0.9, 0.035, 12, 56);
@@ -182,6 +221,19 @@ const DefaultAnchor3D = ({
       mid.rotation.x = Math.PI / 3;
       const core = new THREE.Mesh(coreGeo, primaryMat);
       group.add(outer, mid, core);
+    } else if (variant === "octa") {
+      const octaGeo = new THREE.OctahedronGeometry(1.08, 0);
+      const innerGeo = new THREE.OctahedronGeometry(0.62, 0);
+      group.add(
+        new THREE.Mesh(octaGeo, primaryMat),
+        new THREE.Mesh(innerGeo, secondaryMat),
+      );
+    } else if (variant === "sphere") {
+      const sphereGeo = new THREE.SphereGeometry(1.02, 18, 14);
+      const ringGeo = new THREE.TorusGeometry(1.36, 0.025, 10, 64);
+      const ringMesh = new THREE.Mesh(ringGeo, secondaryMat);
+      ringMesh.rotation.x = Math.PI / 2.2;
+      group.add(new THREE.Mesh(sphereGeo, primaryMat), ringMesh);
     } else {
       const icoGeo = new THREE.IcosahedronGeometry(0.95, 0);
       const icoMesh = new THREE.Mesh(icoGeo, primaryMat);
@@ -190,6 +242,9 @@ const DefaultAnchor3D = ({
       ringMesh.rotation.x = Math.PI / 2.6;
       ringMesh.rotation.y = Math.PI / 8;
       group.add(icoMesh, ringMesh);
+      if (renderStyle === "hybrid") {
+        group.add(new THREE.Mesh(icoGeo, secondaryMat));
+      }
     }
 
     const syncSize = () => {
@@ -227,21 +282,22 @@ const DefaultAnchor3D = ({
 
     let inView = true;
     let rafId = 0;
+    const speedFactor = Math.max(0, Math.min(3, spinSpeed ?? 1));
 
     const animate = () => {
       if (!inView) return;
       rafId = requestAnimationFrame(animate);
 
       if (autoSpin) {
-        group.rotation.y += 0.005;
-        group.rotation.x += 0.002;
+        group.rotation.y += 0.005 * speedFactor;
+        group.rotation.x += 0.002 * speedFactor;
       }
 
       currentTilt.x += (targetTilt.x - currentTilt.x) * 0.06;
       currentTilt.y += (targetTilt.y - currentTilt.y) * 0.06;
 
-      scene.rotation.x = currentTilt.x;
-      scene.rotation.y = currentTilt.y;
+      scene.rotation.x = currentTilt.x + spinOffsetRef.current.x;
+      scene.rotation.y = currentTilt.y + spinOffsetRef.current.y;
 
       renderer.render(scene, camera);
     };
@@ -286,7 +342,16 @@ const DefaultAnchor3D = ({
         activeAnchorOwner = null;
       }
     };
-  }, [id, isStaticMode, variant, autoSpin, modelColor]);
+  }, [
+    id,
+    isStaticMode,
+    variant,
+    renderStyle,
+    spinSpeed,
+    modelScale,
+    autoSpin,
+    modelColor,
+  ]);
 
   const handleResize = (event, { size: newSize }) => {
     setLiveSize(newSize);
@@ -294,7 +359,12 @@ const DefaultAnchor3D = ({
 
   const handleResizeStop = (event, { size: newSize }) => {
     setLiveSize(null);
-    updateWidget(id, { w: newSize.width, h: newSize.height });
+    const snapped = clampWidgetSize(
+      "anchor3d",
+      gridSnap ? snapToGrid(newSize.width, gridSnap) : newSize.width,
+      gridSnap ? snapToGrid(newSize.height, gridSnap) : newSize.height,
+    );
+    updateWidget(id, { w: snapped.w, h: snapped.h });
   };
 
   const handleDragStop = (event, data) => {
@@ -329,19 +399,49 @@ const DefaultAnchor3D = ({
         >
           <div
             ref={containerRef}
+            onPointerDown={(e) => {
+              if (!interactiveOrbit || uiMode === "edit") return;
+              if (e.altKey || e.shiftKey) {
+                e.stopPropagation();
+                dragOrbitRef.current = {
+                  active: true,
+                  lastX: e.clientX,
+                  lastY: e.clientY,
+                };
+              }
+            }}
+            onPointerMove={(e) => {
+              if (!dragOrbitRef.current.active) return;
+              const dx = e.clientX - dragOrbitRef.current.lastX;
+              const dy = e.clientY - dragOrbitRef.current.lastY;
+              dragOrbitRef.current.lastX = e.clientX;
+              dragOrbitRef.current.lastY = e.clientY;
+              spinOffsetRef.current.y += dx * 0.012;
+              spinOffsetRef.current.x += dy * 0.012;
+            }}
+            onPointerUp={() => {
+              dragOrbitRef.current.active = false;
+            }}
+            title={
+              interactiveOrbit
+                ? "Drag to move · Shift+Drag to orbit 3D model"
+                : undefined
+            }
             className="relative w-full h-full flex items-center justify-center bg-transparent cursor-grab active:cursor-grabbing overflow-visible"
           >
             {isStaticMode ? (
-              <StaticAnchorFallback
-                accent={modelColor}
-                variant={variant}
-              />
+              <StaticAnchorFallback accent={modelColor} variant={variant} />
             ) : (
               <canvas
                 ref={canvasRef}
                 aria-label="Interactive 3D Anchor"
                 className="w-full h-full block"
               />
+            )}
+            {slotDenied && uiMode === "edit" && (
+              <span className="absolute bottom-2 px-2 py-0.5 rounded-full bg-black/60 text-[10px] text-[var(--ft-muted)] pointer-events-none">
+                Static preview (1 active WebGL)
+              </span>
             )}
           </div>
         </ResizableWrapper>
