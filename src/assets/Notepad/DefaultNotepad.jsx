@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
-import ResizableWrapper from "../../components/ResizableWrapper";
+import WidgetFrame from "../../components/WidgetFrame";
 import { useDashboard } from "../../context/useDashboard";
 import { WIDGET_MIN_SIZES, clampWidgetSize } from "../../constants/widgetSizes";
 import { snapToGrid } from "../../utils/layoutHelpers";
-import {
-  getWidgetHeaderMetrics,
-  getWidgetShellStyle,
-} from "../../utils/widgetStyles";
+import { getWidgetHeaderMetrics } from "../../utils/widgetStyles";
 
 const LINE_HEIGHT_MAP = {
   compact: 1.35,
@@ -28,6 +25,7 @@ const DefaultNotepad = ({
   textAlign = "left",
   lineHeight = "normal",
   widgetStyle,
+  onGuidesChange,
 }) => {
   const textareaRef = useRef(null);
   const prevContentRef = useRef(content || "");
@@ -39,7 +37,6 @@ const DefaultNotepad = ({
   const { updateWidget, settings } = useDashboard();
   const gridSnap = settings?.gridSnap || 0;
 
-  // Sync external updates (e.g. Undo/Redo or profile switch) without clobbering active edits
   useEffect(() => {
     const nextExternal = content || "";
     if (nextExternal !== prevContentRef.current) {
@@ -54,8 +51,8 @@ const DefaultNotepad = ({
     height: baseH,
   };
 
-  const shellStyle = getWidgetShellStyle(widgetStyle);
   const header = getWidgetHeaderMetrics(widgetStyle);
+  const isFrameless = widgetStyle?.containerMode === "frameless";
   const textSize = widgetStyle?.textSize;
 
   const adjustSize = useCallback(() => {
@@ -70,7 +67,7 @@ const DefaultNotepad = ({
     const requiredTextHeight = textarea.scrollHeight;
     textarea.style.height = "100%";
 
-    const headerOffset = header.showHeader ? header.height : 12;
+    const headerOffset = !isFrameless && header.showHeader ? header.height : 12;
     const totalRequired = requiredTextHeight + headerOffset;
     const nextMin = Math.max(minH, totalRequired);
 
@@ -89,7 +86,16 @@ const DefaultNotepad = ({
     if (totalRequired > baseH) {
       updateWidget(id, { h: totalRequired }, { skipHistory: true });
     }
-  }, [baseH, header.height, header.showHeader, id, minH, scrollMode, updateWidget]);
+  }, [
+    baseH,
+    header.height,
+    header.showHeader,
+    id,
+    isFrameless,
+    minH,
+    scrollMode,
+    updateWidget,
+  ]);
 
   const handleResize = (event, { size: newSize }) => {
     setLiveSize(newSize);
@@ -114,7 +120,7 @@ const DefaultNotepad = ({
   useEffect(() => {
     const frame = requestAnimationFrame(adjustSize);
     return () => cancelAnimationFrame(frame);
-  }, [content, textSize, lineHeight, scrollMode, adjustSize]);
+  }, [content, textSize, lineHeight, scrollMode, isFrameless, adjustSize]);
 
   const handleResizeStop = (event, { size: newSize }) => {
     setLiveSize(null);
@@ -143,65 +149,48 @@ const DefaultNotepad = ({
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
+      onGuidesChange={onGuidesChange}
       id={id}
       zIndex={zIndex}
     >
-      <div style={{ width: size.width, height: size.height }}>
-        <ResizableWrapper
-          width={size.width}
-          height={size.height}
-          minConstraints={[minW, scrollMode ? minH : minHeight]}
-          maxConstraints={[maxW, maxH]}
-          onResize={handleResize}
-          onResizeStop={handleResizeStop}
-        >
-          <div
-            style={shellStyle}
-            className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden"
-          >
-            {header.showHeader ? (
-              <div
-                style={{ height: `${header.height}px` }}
-                className="flex items-center justify-between px-3 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing"
-              >
-                <span
-                  style={{ fontSize: `${header.fontSize}px` }}
-                  className="font-medium text-[var(--ft-muted)] truncate"
-                >
-                  {title || "Notepad"}
-                </span>
-                <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
-              </div>
-            ) : (
-              <div
-                title="Drag widget"
-                className="h-3 w-full shrink-0 cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
-              />
-            )}
-
-            <textarea
-              ref={textareaRef}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (!scrollMode) {
-                  requestAnimationFrame(adjustSize);
-                }
-              }}
-              style={{
-                ...(textSize ? { fontSize: `${textSize}px` } : {}),
-                textAlign,
-                lineHeight: LINE_HEIGHT_MAP[lineHeight] ?? 1.6,
-              }}
-              className={`w-full h-full p-4 bg-transparent resize-none no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] font-medium block ${
-                scrollMode ? "overflow-y-auto ft-scroll" : "overflow-hidden"
-              }`}
-              placeholder="Jot down some notes..."
-              spellCheck="false"
-            />
-          </div>
-        </ResizableWrapper>
-      </div>
+      <WidgetFrame
+        id={id}
+        title={title}
+        defaultTitle="Notepad"
+        editableTitle
+        onTitleChange={(nextTitle) => updateWidget(id, { title: nextTitle })}
+        widgetStyle={widgetStyle}
+        framelessHoverActions
+        resizableProps={{
+          width: size.width,
+          height: size.height,
+          minConstraints: [minW, scrollMode ? minH : minHeight],
+          maxConstraints: [maxW, maxH],
+          onResize: handleResize,
+          onResizeStop: handleResizeStop,
+        }}
+      >
+        <textarea
+          ref={textareaRef}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (!scrollMode) {
+              requestAnimationFrame(adjustSize);
+            }
+          }}
+          style={{
+            ...(textSize ? { fontSize: `${textSize}px` } : {}),
+            textAlign,
+            lineHeight: LINE_HEIGHT_MAP[lineHeight] ?? 1.6,
+          }}
+          className={`w-full h-full p-4 bg-transparent resize-none no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] font-medium block ${
+            isFrameless ? "pt-7" : ""
+          } ${scrollMode ? "overflow-y-auto ft-scroll" : "overflow-hidden"}`}
+          placeholder="Jot down some notes..."
+          spellCheck="false"
+        />
+      </WidgetFrame>
     </DraggableWrapper>
   );
 };

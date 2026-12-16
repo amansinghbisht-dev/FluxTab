@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
-import ResizableWrapper from "../../components/ResizableWrapper";
+import WidgetFrame from "../../components/WidgetFrame";
 import { useDashboard } from "../../context/useDashboard";
 import {
   ArrowDown,
@@ -12,10 +12,6 @@ import {
 } from "lucide-react";
 import { WIDGET_MIN_SIZES, clampWidgetSize } from "../../constants/widgetSizes";
 import { snapToGrid } from "../../utils/layoutHelpers";
-import {
-  getWidgetHeaderMetrics,
-  getWidgetShellStyle,
-} from "../../utils/widgetStyles";
 
 const REFRESH_OPTIONS = [
   "Never",
@@ -39,6 +35,7 @@ const DefaultChecklist = ({
   content,
   hideCompleted = false,
   widgetStyle,
+  onGuidesChange,
 }) => {
   const tasks = useMemo(
     () => (Array.isArray(content) ? content : []),
@@ -59,9 +56,8 @@ const DefaultChecklist = ({
   const { updateWidget, settings } = useDashboard();
   const gridSnap = settings?.gridSnap || 0;
 
-  const shellStyle = getWidgetShellStyle(widgetStyle);
-  const header = getWidgetHeaderMetrics(widgetStyle);
   const textSize = widgetStyle?.textSize;
+  const isFrameless = widgetStyle?.containerMode === "frameless";
 
   useEffect(() => {
     const checkRefreshTimers = () => {
@@ -226,242 +222,243 @@ const DefaultChecklist = ({
   const doneCount = tasks.filter((t) => t.done).length;
   const visibleTasks = hideCompleted ? tasks.filter((t) => !t.done) : tasks;
 
+  const headerRight = (
+    <div className="flex items-center gap-1.5">
+      {tasks.length > 0 && (
+        <span className="text-[10px] ft-tabular tabular-nums text-[var(--ft-muted)]">
+          {doneCount}/{tasks.length}
+        </span>
+      )}
+      {doneCount > 0 && (
+        <button
+          type="button"
+          onClick={clearCompleted}
+          className="text-[10px] text-[var(--ft-muted)] hover:text-[var(--ft-text)] px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 cursor-pointer"
+        >
+          Clear done
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
+      onGuidesChange={onGuidesChange}
       id={id}
       zIndex={zIndex}
     >
-      <div style={{ width: size.width, height: size.height }}>
-        <ResizableWrapper
-          width={size.width}
-          height={size.height}
-          minConstraints={[minW, minH]}
-          maxConstraints={[maxW, maxH]}
-          onResize={handleResize}
-          onResizeStop={handleResizeStop}
+      <WidgetFrame
+        id={id}
+        title={title}
+        defaultTitle="Checklist"
+        headerRight={headerRight}
+        editableTitle
+        onTitleChange={(nextTitle) => updateWidget(id, { title: nextTitle })}
+        widgetStyle={widgetStyle}
+        framelessHoverActions
+        resizableProps={{
+          width: size.width,
+          height: size.height,
+          minConstraints: [minW, minH],
+          maxConstraints: [maxW, maxH],
+          onResize: handleResize,
+          onResizeStop: handleResizeStop,
+        }}
+      >
+        <div
+          className={`flex-1 overflow-y-auto ft-scroll p-3 no-drag flex flex-col gap-1.5 ${
+            isFrameless ? "pt-7" : ""
+          }`}
         >
-          <div
-            style={shellStyle}
-            className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden"
-          >
-            {header.showHeader ? (
+          {visibleTasks.length === 0 && (
+            <div className="text-[var(--ft-muted)] text-sm text-center mt-4 italic">
+              {tasks.length > 0 && hideCompleted
+                ? "All tasks completed!"
+                : "No tasks yet. Type below to add one!"}
+            </div>
+          )}
+
+          {visibleTasks.map((element, visibleIndex) => {
+            const isEditing = editingTaskId === element.taskId;
+            return (
               <div
-                style={{ height: `${header.height}px` }}
-                className="flex items-center justify-between px-3 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing gap-2"
+                key={element.taskId}
+                className="flex items-center justify-between p-2 rounded-lg group hover:bg-white/5 transition-colors gap-1.5"
               >
-                <span
-                  style={{ fontSize: `${header.fontSize}px` }}
-                  className="font-medium text-[var(--ft-muted)] truncate"
+                <div
+                  className="flex items-center gap-2.5 cursor-pointer overflow-hidden flex-1 min-w-0"
+                  onClick={() => !isEditing && toggleTask(element.taskId)}
                 >
-                  {title || "Checklist"}
-                  {tasks.length > 0 && ` · ${doneCount}/${tasks.length}`}
-                </span>
-                <div className="flex items-center gap-2 shrink-0 no-drag">
-                  {doneCount > 0 && (
+                  <div
+                    className="flex shrink-0 items-center justify-center w-5 h-5 rounded-full border transition-colors"
+                    style={
+                      element.done
+                        ? {
+                            backgroundColor: "var(--ft-accent)",
+                            borderColor: "var(--ft-accent)",
+                          }
+                        : { borderColor: "var(--ft-muted)" }
+                    }
+                  >
+                    {element.done && (
+                      <Check
+                        className="w-3.5 h-3.5"
+                        style={{ color: "var(--ft-accent-fg)" }}
+                        strokeWidth={3}
+                      />
+                    )}
+                  </div>
+
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={editingText}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onChange={(e) => setEditingText(e.target.value)}
+                      onBlur={() => commitTaskEdit(element.taskId)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitTaskEdit(element.taskId);
+                        } else if (e.key === "Escape") {
+                          setEditingTaskId(null);
+                          setEditingText("");
+                        }
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex-1 min-w-0 bg-white/10 px-2 py-0.5 rounded border border-[var(--ft-accent)] outline-none text-sm text-[var(--ft-text)]"
+                    />
+                  ) : (
+                    <span
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setEditingTaskId(element.taskId);
+                        setEditingText(element.task);
+                      }}
+                      style={
+                        textSize ? { fontSize: `${textSize}px` } : undefined
+                      }
+                      className={`text-sm font-medium truncate ${
+                        element.done
+                          ? "line-through text-[var(--ft-muted)]"
+                          : "text-[var(--ft-text)]"
+                      }`}
+                    >
+                      {element.task}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <label
+                    className="flex items-center gap-0.5 text-[10px] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
+                    title="Auto-reset schedule"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Clock className="w-3 h-3 shrink-0" />
+                    <select
+                      aria-label={`Reset cadence for ${element.task}`}
+                      value={element.refresh}
+                      onChange={(e) =>
+                        updateTaskRefresh(element.taskId, e.target.value)
+                      }
+                      className="bg-transparent outline-none cursor-pointer text-[10px]"
+                    >
+                      {REFRESH_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    {!hideCompleted && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Move ${element.task} up`}
+                          disabled={visibleIndex === 0}
+                          onClick={(e) => moveTask(element.taskId, -1, e)}
+                          className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move ${element.task} down`}
+                          disabled={visibleIndex === visibleTasks.length - 1}
+                          onClick={(e) => moveTask(element.taskId, 1, e)}
+                          className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+
                     <button
                       type="button"
-                      onClick={clearCompleted}
-                      className="text-[10px] text-[var(--ft-muted)] hover:text-[var(--ft-text)] px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 cursor-pointer"
+                      aria-label={`Edit task ${element.task}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingTaskId(element.taskId);
+                        setEditingText(element.task);
+                      }}
+                      className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
                     >
-                      Clear done
+                      <Pencil className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
+
+                    <button
+                      type="button"
+                      aria-label={`Delete task ${element.task}`}
+                      onClick={(e) => deleteTask(element.taskId, e)}
+                      className="p-0.5 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            ) : (
-              <div
-                title="Drag widget"
-                className="h-3 w-full shrink-0 cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
-              />
-            )}
+            );
+          })}
+        </div>
 
-            <div className="flex-1 overflow-y-auto ft-scroll p-3 no-drag flex flex-col gap-1.5">
-              {visibleTasks.length === 0 && (
-                <div className="text-[var(--ft-muted)] text-sm text-center mt-4 italic">
-                  {tasks.length > 0 && hideCompleted
-                    ? "All tasks completed!"
-                    : "No tasks yet. Type below to add one!"}
-                </div>
-              )}
+        <div
+          style={
+            isFrameless ? undefined : { backgroundColor: "var(--ft-subsurface)" }
+          }
+          className={`flex items-center p-3 border-t border-[var(--ft-border)] shrink-0 gap-2 min-w-0 ${
+            isFrameless ? "bg-transparent" : ""
+          }`}
+        >
+          <input
+            type="text"
+            value={newTask}
+            onChange={(e) => setNewTask(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="flex-1 min-w-0 bg-transparent no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-sm font-medium"
+            placeholder="Add a task..."
+            spellCheck="false"
+          />
 
-              {visibleTasks.map((element, visibleIndex) => {
-                const isEditing = editingTaskId === element.taskId;
-                return (
-                  <div
-                    key={element.taskId}
-                    className="flex items-center justify-between p-2 rounded-lg group hover:bg-white/5 transition-colors gap-1.5"
-                  >
-                    <div
-                      className="flex items-center gap-2.5 cursor-pointer overflow-hidden flex-1 min-w-0"
-                      onClick={() => !isEditing && toggleTask(element.taskId)}
-                    >
-                      <div
-                        className="flex shrink-0 items-center justify-center w-5 h-5 rounded-full border transition-colors"
-                        style={
-                          element.done
-                            ? {
-                                backgroundColor: "var(--ft-accent)",
-                                borderColor: "var(--ft-accent)",
-                              }
-                            : { borderColor: "var(--ft-muted)" }
-                        }
-                      >
-                        {element.done && (
-                          <Check
-                            className="w-3.5 h-3.5"
-                            style={{ color: "var(--ft-accent-fg)" }}
-                            strokeWidth={3}
-                          />
-                        )}
-                      </div>
-
-                      {isEditing ? (
-                        <input
-                          type="text"
-                          autoFocus
-                          value={editingText}
-                          onChange={(e) => setEditingText(e.target.value)}
-                          onBlur={() => commitTaskEdit(element.taskId)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              commitTaskEdit(element.taskId);
-                            } else if (e.key === "Escape") {
-                              setEditingTaskId(null);
-                              setEditingText("");
-                            }
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex-1 min-w-0 bg-white/10 px-2 py-0.5 rounded border border-[var(--ft-accent)] outline-none text-sm text-[var(--ft-text)]"
-                        />
-                      ) : (
-                        <span
-                          onDoubleClick={(e) => {
-                            e.stopPropagation();
-                            setEditingTaskId(element.taskId);
-                            setEditingText(element.task);
-                          }}
-                          style={
-                            textSize ? { fontSize: `${textSize}px` } : undefined
-                          }
-                          className={`text-sm font-medium truncate ${
-                            element.done
-                              ? "line-through text-[var(--ft-muted)]"
-                              : "text-[var(--ft-text)]"
-                          }`}
-                        >
-                          {element.task}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <label
-                        className="flex items-center gap-0.5 text-[10px] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
-                        title="Auto-reset schedule"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <select
-                          aria-label={`Reset cadence for ${element.task}`}
-                          value={element.refresh}
-                          onChange={(e) =>
-                            updateTaskRefresh(element.taskId, e.target.value)
-                          }
-                          className="bg-transparent outline-none cursor-pointer text-[10px]"
-                        >
-                          {REFRESH_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        {!hideCompleted && (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={`Move ${element.task} up`}
-                              disabled={visibleIndex === 0}
-                              onClick={(e) => moveTask(element.taskId, -1, e)}
-                              className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Move ${element.task} down`}
-                              disabled={visibleIndex === visibleTasks.length - 1}
-                              onClick={(e) => moveTask(element.taskId, 1, e)}
-                              className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] disabled:opacity-25 cursor-pointer"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-
-                        <button
-                          type="button"
-                          aria-label={`Edit task ${element.task}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingTaskId(element.taskId);
-                            setEditingText(element.task);
-                          }}
-                          className="p-0.5 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={`Delete task ${element.task}`}
-                          onClick={(e) => deleteTask(element.taskId, e)}
-                          className="p-0.5 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div
-              style={{ backgroundColor: "var(--ft-subsurface)" }}
-              className="flex items-center p-3 border-t border-[var(--ft-border)] shrink-0 gap-2 min-w-0"
-            >
-              <input
-                type="text"
-                value={newTask}
-                onChange={(e) => setNewTask(e.target.value)}
-                onKeyDown={handleKeyDown}
-                className="flex-1 min-w-0 bg-transparent no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-sm font-medium"
-                placeholder="Add a task & press Enter..."
-                spellCheck="false"
-              />
-
-              <select
-                value={selectedRefresh}
-                onChange={(e) => setSelectedRefresh(e.target.value)}
-                className="shrink-0 text-xs px-2 py-1.5 bg-white/10 hover:bg-white/15 text-[var(--ft-text)] rounded border border-[var(--ft-border)] transition-colors cursor-pointer no-drag outline-none"
-              >
-                {REFRESH_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </ResizableWrapper>
-      </div>
+          <select
+            value={selectedRefresh}
+            onChange={(e) => setSelectedRefresh(e.target.value)}
+            className="shrink-0 text-xs px-2 py-1.5 bg-white/10 hover:bg-white/15 text-[var(--ft-text)] rounded border border-[var(--ft-border)] transition-colors cursor-pointer no-drag outline-none"
+          >
+            {REFRESH_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+      </WidgetFrame>
     </DraggableWrapper>
   );
 };

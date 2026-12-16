@@ -16,8 +16,10 @@ const DefaultSearchbar = ({
   placeholder = "",
   pillShape = false,
   widgetStyle,
+  onGuidesChange,
 }) => {
-  const { searchEngines, defaultEngine, updateWidget } = useDashboard();
+  const { searchEngines, defaultEngine, updateWidget, uiMode } = useDashboard();
+  const isEditing = uiMode === "edit";
   const [value, setValue] = useState("");
 
   const trimmed = value.trim();
@@ -30,6 +32,7 @@ const DefaultSearchbar = ({
     searchEngines[0];
 
   const shellStyle = getWidgetShellStyle(widgetStyle);
+  const isFrameless = widgetStyle?.containerMode === "frameless";
   const targetWidth = initialW || 540;
   const textSize = widgetStyle?.textSize;
 
@@ -85,11 +88,14 @@ const DefaultSearchbar = ({
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
+      onGuidesChange={onGuidesChange}
       id={id}
       zIndex={zIndex}
     >
       <div
-        className="flex flex-col gap-2"
+        className={`flex flex-col gap-2 ${
+          isFrameless && isEditing ? "ft-edit-frameless-outline rounded-2xl p-1" : ""
+        }`}
         style={{
           width: `min(88vw, ${targetWidth}px)`,
         }}
@@ -97,11 +103,21 @@ const DefaultSearchbar = ({
         <div
           style={{
             ...shellStyle,
-            ...(pillShape ? { borderRadius: "9999px" } : {}),
+            ...(pillShape && !isFrameless ? { borderRadius: "9999px" } : {}),
+            ...(isFrameless
+              ? {
+                  borderRadius: "0px",
+                  borderBottomWidth: "1px",
+                  borderBottomStyle: "solid",
+                  borderBottomColor: "var(--ft-border)",
+                }
+              : {}),
           }}
           className={`flex items-center w-full px-4 py-3 ft-widget-shell ${
             pillShape ? "rounded-full" : "rounded-2xl"
-          } shadow-2xl cursor-grab active:cursor-grabbing`}
+          } shadow-2xl cursor-grab active:cursor-grabbing ${
+            isFrameless ? "ft-widget-frameless px-1" : ""
+          }`}
         >
           <Search className="w-5 h-5 text-[var(--ft-muted)] mr-3 shrink-0" />
 
@@ -120,6 +136,7 @@ const DefaultSearchbar = ({
 
           <input
             type="text"
+            data-fluxtab-search-input="true"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder={resolvedPlaceholder}
@@ -134,7 +151,7 @@ const DefaultSearchbar = ({
           {showCommandHint && (
             <div
               className="hidden sm:flex items-center justify-center px-2 py-1 ml-3 bg-white/5 rounded-md border border-[var(--ft-border)] shrink-0"
-              title="Type snippet + query (e.g. yt music)"
+              title="Type snippet + query (e.g. yt music) · Press / to focus"
             >
               <Command className="w-3 h-3 text-[var(--ft-muted)]" />
             </div>

@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock as ClockIcon, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import DraggableWrapper from "../../components/DraggableWrapper";
-import ResizableWrapper from "../../components/ResizableWrapper";
+import WidgetFrame from "../../components/WidgetFrame";
 import { useDashboard } from "../../context/useDashboard";
 import { WIDGET_MIN_SIZES, clampWidgetSize } from "../../constants/widgetSizes";
 import { snapToGrid } from "../../utils/layoutHelpers";
-import {
-  getWidgetHeaderMetrics,
-  getWidgetShellStyle,
-} from "../../utils/widgetStyles";
 
 function playGentleChime() {
   try {
@@ -160,6 +156,7 @@ const DefaultClock = ({
   soundEnabled = true,
   defaultTab = "clock",
   widgetStyle,
+  onGuidesChange,
 }) => {
   const { updateWidget, settings } = useDashboard();
   const gridSnap = settings?.gridSnap || 0;
@@ -181,8 +178,6 @@ const DefaultClock = ({
   const [isRunning, setIsRunning] = useState(false);
   const phaseRef = useRef(phase);
 
-  const shellStyle = getWidgetShellStyle(widgetStyle);
-  const header = getWidgetHeaderMetrics(widgetStyle);
   const readoutSize = widgetStyle?.textSize
     ? Math.max(18, Math.round(widgetStyle.textSize * 1.9))
     : undefined;
@@ -277,204 +272,191 @@ const DefaultClock = ({
       ? Math.max(minH, window.innerHeight - (initialY ?? 0) - 16)
       : 1000;
 
+  const isFrameless = widgetStyle?.containerMode === "frameless";
+
+  const headerRight = (
+    <div
+      className={`flex items-center gap-1 ${
+        isFrameless
+          ? "px-1.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/15"
+          : ""
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => setTab("clock")}
+        className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+          tab === "clock"
+            ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+            : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
+        }`}
+      >
+        Time
+      </button>
+      <button
+        type="button"
+        onClick={() => setTab("focus")}
+        className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+          tab === "focus"
+            ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+            : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
+        }`}
+      >
+        Focus
+      </button>
+    </div>
+  );
+
   return (
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
+      onGuidesChange={onGuidesChange}
       id={id}
       zIndex={zIndex}
     >
-      <div style={{ width: size.width, height: size.height }}>
-        <ResizableWrapper
-          width={size.width}
-          height={size.height}
-          minConstraints={[minW, minH]}
-          maxConstraints={[maxW, maxH]}
-          onResize={handleResize}
-          onResizeStop={handleResizeStop}
-        >
-          <div
-            style={shellStyle}
-            className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden"
-          >
-            {header.showHeader ? (
-              <div
-                style={{ height: `${header.height}px` }}
-                className="flex items-center justify-between px-3 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing"
-              >
-                <div
-                  style={{ fontSize: `${header.fontSize}px` }}
-                  className="flex items-center gap-1.5 font-medium text-[var(--ft-muted)] truncate"
-                >
-                  {tab === "clock" ? (
-                    <ClockIcon className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
-                  ) : (
-                    <Timer className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {title || (tab === "clock" ? "Clock" : "Focus Timer")}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1 no-drag">
-                  <button
-                    type="button"
-                    onClick={() => setTab("clock")}
-                    className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
-                      tab === "clock"
-                        ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
-                    }`}
-                  >
-                    Time
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab("focus")}
-                    className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
-                      tab === "focus"
-                        ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
-                    }`}
-                  >
-                    Focus
-                  </button>
-                </div>
-              </div>
+      <WidgetFrame
+        id={id}
+        title={title}
+        defaultTitle={tab === "clock" ? "Clock" : "Focus Timer"}
+        icon={tab === "clock" ? ClockIcon : Timer}
+        headerRight={headerRight}
+        editableTitle
+        onTitleChange={(nextTitle) => updateWidget(id, { title: nextTitle })}
+        widgetStyle={widgetStyle}
+        framelessHoverActions
+        resizableProps={{
+          width: size.width,
+          height: size.height,
+          minConstraints: [minW, minH],
+          maxConstraints: [maxW, maxH],
+          onResize: handleResize,
+          onResizeStop: handleResizeStop,
+        }}
+      >
+        {tab === "clock" ? (
+          <div className="flex-1 flex flex-col items-center justify-center px-3 text-center select-none overflow-hidden min-w-0 gap-1 cursor-grab active:cursor-grabbing">
+            {clockStyle === "analog" ? (
+              <AnalogClockFace
+                hours={timeParts.hours}
+                minutes={timeParts.minutes}
+                seconds={timeParts.seconds}
+                showSeconds={showSeconds}
+                size={Math.min(size.width, size.height) - 68}
+              />
             ) : (
               <div
-                title="Drag widget"
-                className="h-3 w-full shrink-0 cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
-              />
+                style={
+                  readoutSize ? { fontSize: `${readoutSize}px` } : undefined
+                }
+                className={`${
+                  clockStyle === "minimal"
+                    ? "text-3xl sm:text-5xl font-light tracking-tight"
+                    : "text-2xl sm:text-4xl font-semibold tracking-tight"
+                } ft-tabular tabular-nums text-[var(--ft-text)] max-w-full truncate`}
+              >
+                {timeString}
+              </div>
             )}
 
-            {tab === "clock" ? (
-              <div className="flex-1 flex flex-col items-center justify-center px-3 text-center select-none overflow-hidden min-w-0 gap-1">
-                {clockStyle === "analog" ? (
-                  <AnalogClockFace
-                    hours={timeParts.hours}
-                    minutes={timeParts.minutes}
-                    seconds={timeParts.seconds}
-                    showSeconds={showSeconds}
-                    size={Math.min(size.width, size.height) - 68}
-                  />
-                ) : (
-                  <div
-                    style={
-                      readoutSize ? { fontSize: `${readoutSize}px` } : undefined
-                    }
-                    className={`${
-                      clockStyle === "minimal"
-                        ? "text-3xl sm:text-5xl font-light tracking-tight"
-                        : "text-2xl sm:text-4xl font-semibold tracking-tight"
-                    } tabular-nums text-[var(--ft-text)] max-w-full truncate`}
-                  >
-                    {timeString}
-                  </div>
-                )}
-
-                {dateFormat !== "hidden" && dateString && (
-                  <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] max-w-full truncate">
-                    {dateString}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center px-4 gap-3 no-drag">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsRunning(false);
-                      setHasStarted(false);
-                      setPhase("focus");
-                      setSecondsLeft(focusSec);
-                    }}
-                    className={`ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer ${
-                      phase === "focus"
-                        ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
-                    }`}
-                  >
-                    Focus {focusMinutes || 25}m
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsRunning(false);
-                      setHasStarted(false);
-                      setPhase("break");
-                      setSecondsLeft(breakSec);
-                    }}
-                    className={`ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer ${
-                      phase === "break"
-                        ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
-                    }`}
-                  >
-                    Break {breakMinutes || 5}m
-                  </button>
-                </div>
-
-                <div
-                  style={
-                    readoutSize ? { fontSize: `${readoutSize}px` } : undefined
-                  }
-                  className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)] select-none"
-                >
-                  {mins}:{secs}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label={isRunning ? "Pause timer" : "Start timer"}
-                    onClick={() => {
-                      if (!isRunning && !hasStarted) {
-                        setSecondsLeft(
-                          phase === "focus" ? focusSec : breakSec,
-                        );
-                        setHasStarted(true);
-                      }
-                      setIsRunning((r) => !r);
-                    }}
-                    className="ft-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: "var(--ft-accent)",
-                      color: "var(--ft-accent-fg)",
-                    }}
-                  >
-                    {isRunning ? (
-                      <>
-                        <Pause className="w-3.5 h-3.5" />
-                        Pause
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5" />
-                        Start
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label="Reset timer"
-                    onClick={() => {
-                      setIsRunning(false);
-                      setHasStarted(false);
-                      setSecondsLeft(phase === "focus" ? focusSec : breakSec);
-                    }}
-                    className="ft-pressable p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            {dateFormat !== "hidden" && dateString && (
+              <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] max-w-full truncate">
+                {dateString}
               </div>
             )}
           </div>
-        </ResizableWrapper>
-      </div>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center px-4 gap-3 no-drag">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRunning(false);
+                  setHasStarted(false);
+                  setPhase("focus");
+                  setSecondsLeft(focusSec);
+                }}
+                className={`ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer ${
+                  phase === "focus"
+                    ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+                    : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
+                }`}
+              >
+                Focus {focusMinutes || 25}m
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRunning(false);
+                  setHasStarted(false);
+                  setPhase("break");
+                  setSecondsLeft(breakSec);
+                }}
+                className={`ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer ${
+                  phase === "break"
+                    ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+                    : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
+                }`}
+              >
+                Break {breakMinutes || 5}m
+              </button>
+            </div>
+
+            <div
+              style={
+                readoutSize ? { fontSize: `${readoutSize}px` } : undefined
+              }
+              className="text-3xl sm:text-4xl font-semibold tracking-tight ft-tabular tabular-nums text-[var(--ft-text)] select-none"
+            >
+              {mins}:{secs}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label={isRunning ? "Pause timer" : "Start timer"}
+                onClick={() => {
+                  if (!isRunning && !hasStarted) {
+                    setSecondsLeft(phase === "focus" ? focusSec : breakSec);
+                    setHasStarted(true);
+                  }
+                  setIsRunning((r) => !r);
+                }}
+                className="ft-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+                style={{
+                  backgroundColor: "var(--ft-accent)",
+                  color: "var(--ft-accent-fg)",
+                }}
+              >
+                {isRunning ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    Start
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                aria-label="Reset timer"
+                onClick={() => {
+                  setIsRunning(false);
+                  setHasStarted(false);
+                  setSecondsLeft(phase === "focus" ? focusSec : breakSec);
+                }}
+                className="ft-pressable p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </WidgetFrame>
     </DraggableWrapper>
   );
 };

@@ -81,6 +81,7 @@ const DefaultAnchor3D = ({
   autoSpin = true,
   interactiveOrbit = true,
   widgetStyle,
+  onGuidesChange,
 }) => {
   const { updateWidget, theme, settings, uiMode } = useDashboard();
   const gridSnap = settings?.gridSnap || 0;
@@ -384,6 +385,7 @@ const DefaultAnchor3D = ({
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
+      onGuidesChange={onGuidesChange}
       id={id}
       zIndex={zIndex}
     >
@@ -393,7 +395,9 @@ const DefaultAnchor3D = ({
           height={size.height}
           minConstraints={[minW, minH]}
           maxConstraints={[maxW, maxH]}
-          className="ft-frameless-resizable"
+          className={`ft-frameless-resizable ${
+            uiMode === "edit" ? "ft-edit-frameless-outline rounded-2xl" : ""
+          }`}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >

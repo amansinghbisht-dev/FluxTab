@@ -32,8 +32,10 @@ const DefaultLink = ({
   tileShape = "rounded",
   showLabel = true,
   widgetStyle,
+  onGuidesChange,
 }) => {
   const { uiMode, updateWidget } = useDashboard();
+  const isEditing = uiMode === "edit";
   const [failedUrl, setFailedUrl] = useState("");
   const dragStartRef = useRef({ x: 0, y: 0 });
   const didDragRef = useRef(false);
@@ -51,6 +53,7 @@ const DefaultLink = ({
   const initial = displayName.slice(0, 1).toUpperCase();
 
   const shellStyle = getWidgetShellStyle(widgetStyle);
+  const isFrameless = widgetStyle?.containerMode === "frameless";
   const tileSize = Math.max(44, Math.min(96, iconSize || 56));
   const imgSize = Math.round(tileSize * 0.56);
   const labelSize = widgetStyle?.textSize
@@ -105,6 +108,7 @@ const DefaultLink = ({
       onStart={handleDragStart}
       onDrag={handleDrag}
       onStop={handleDragStop}
+      onGuidesChange={onGuidesChange}
       id={id}
       zIndex={zIndex}
     >
@@ -114,7 +118,9 @@ const DefaultLink = ({
         rel={openInNewTab ? "noopener noreferrer" : undefined}
         onClick={handleClick}
         draggable={false}
-        className="group flex flex-col items-center gap-1.5 p-1.5 rounded-2xl cursor-grab active:cursor-grabbing select-none focus:outline-none"
+        className={`group flex flex-col items-center gap-1.5 p-1.5 rounded-2xl cursor-grab active:cursor-grabbing select-none focus:outline-none ${
+          isFrameless && isEditing ? "ft-edit-frameless-outline" : ""
+        }`}
         style={{ width: `${Math.max(80, tileSize + 24)}px` }}
       >
         <div
@@ -124,7 +130,9 @@ const DefaultLink = ({
             width: `${tileSize}px`,
             height: `${tileSize}px`,
           }}
-          className={`ft-pressable ft-widget-shell ${SHAPE_RADIUS_CLASS[tileShape] || "rounded-2xl"} shadow-xl flex items-center justify-center overflow-hidden group-hover:-translate-y-0.5 transition-transform duration-150`}
+          className={`ft-pressable ft-widget-shell ${SHAPE_RADIUS_CLASS[tileShape] || "rounded-2xl"} shadow-xl flex items-center justify-center overflow-hidden group-hover:-translate-y-0.5 transition-transform duration-150 ${
+            isFrameless ? "ft-widget-frameless" : ""
+          }`}
         >
           {iconType === "emoji" && iconValue?.trim() ? (
             <span
