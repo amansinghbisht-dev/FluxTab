@@ -2,8 +2,17 @@ import { useState } from "react";
 import { Search, Command } from "lucide-react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import { useDashboard } from "../../context/useDashboard";
+import { getWidgetShellStyle } from "../../utils/widgetStyles";
 
-const DefaultSearchbar = ({ id, initialX, initialY, showHints = true }) => {
+const DefaultSearchbar = ({
+  id,
+  initialX,
+  initialY,
+  initialW,
+  zIndex,
+  showHints = true,
+  widgetStyle,
+}) => {
   const { searchEngines, defaultEngine, updateWidget } = useDashboard();
   const [value, setValue] = useState("");
 
@@ -15,6 +24,10 @@ const DefaultSearchbar = ({ id, initialX, initialY, showHints = true }) => {
   const fallbackEngine =
     searchEngines.find((engine) => engine.snippet === defaultEngine) ||
     searchEngines[0];
+
+  const shellStyle = getWidgetShellStyle(widgetStyle);
+  const targetWidth = initialW || 540;
+  const textSize = widgetStyle?.textSize;
 
   const handleKeyDown = (e) => {
     if (e.key !== "Enter") return;
@@ -51,17 +64,27 @@ const DefaultSearchbar = ({ id, initialX, initialY, showHints = true }) => {
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
+      zIndex={zIndex}
     >
-      <div className="flex flex-col gap-2 w-[min(86vw,540px)] sm:w-[min(56vw,560px)]">
-        <div className="flex items-center w-full px-4 py-3 ft-widget-shell rounded-2xl shadow-2xl cursor-grab active:cursor-grabbing">
+      <div
+        className="flex flex-col gap-2"
+        style={{
+          width: `min(88vw, ${targetWidth}px)`,
+        }}
+      >
+        <div
+          style={shellStyle}
+          className="flex items-center w-full px-4 py-3 ft-widget-shell rounded-2xl shadow-2xl cursor-grab active:cursor-grabbing"
+        >
           <Search className="w-5 h-5 text-[var(--ft-muted)] mr-3 shrink-0" />
 
           {activeEngine && (
             <span
               className="mr-2 px-2 py-0.5 rounded-md text-xs font-semibold shrink-0"
               style={{
-                backgroundColor: "var(--ft-accent-soft)",
-                color: "var(--ft-accent)",
+                backgroundColor:
+                  shellStyle["--ft-accent-soft"] || "var(--ft-accent-soft)",
+                color: shellStyle["--ft-accent"] || "var(--ft-accent)",
               }}
             >
               {activeEngine.name || activeEngine.snippet.toUpperCase()}
@@ -74,6 +97,7 @@ const DefaultSearchbar = ({ id, initialX, initialY, showHints = true }) => {
             onChange={(e) => setValue(e.target.value)}
             placeholder={`Search ${fallbackEngine?.name || "web"} or type "yt ..." `}
             aria-label="Smart Search"
+            style={textSize ? { fontSize: `${textSize}px` } : undefined}
             className="w-full h-full bg-transparent border-none outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-base sm:text-lg font-medium no-drag"
             autoComplete="off"
             spellCheck="false"
@@ -98,7 +122,12 @@ const DefaultSearchbar = ({ id, initialX, initialY, showHints = true }) => {
                 className="ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium bg-black/25 hover:bg-black/40 border border-[var(--ft-border)] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
                 title={`Search ${engine.name || engine.homeLink} with "${engine.snippet} ..."`}
               >
-                <span className="font-mono text-[var(--ft-accent)]">
+                <span
+                  className="font-mono"
+                  style={{
+                    color: shellStyle["--ft-accent"] || "var(--ft-accent)",
+                  }}
+                >
                   {engine.snippet}
                 </span>{" "}
                 {engine.name || ""}

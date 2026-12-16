@@ -4,6 +4,10 @@ import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
+import {
+  getWidgetHeaderMetrics,
+  getWidgetShellStyle,
+} from "../../utils/widgetStyles";
 
 const FOCUS_SECONDS = 25 * 60;
 const BREAK_SECONDS = 5 * 60;
@@ -36,22 +40,32 @@ const DefaultClock = ({
   initialY,
   initialW,
   initialH,
+  zIndex,
   title,
   use24h = false,
   showSeconds = true,
+  widgetStyle,
 }) => {
   const { updateWidget } = useDashboard();
   const [minW, minH] = WIDGET_MIN_SIZES.clock;
-  const [size, setSize] = useState({
+  const [liveSize, setLiveSize] = useState(null);
+  const size = liveSize ?? {
     width: Math.max(initialW || 280, minW),
     height: Math.max(initialH || 200, minH),
-  });
+  };
+
   const [now, setNow] = useState(() => new Date());
-  const [tab, setTab] = useState("clock"); // "clock" | "focus"
-  const [phase, setPhase] = useState("focus"); // "focus" | "break"
+  const [tab, setTab] = useState("clock");
+  const [phase, setPhase] = useState("focus");
   const [secondsLeft, setSecondsLeft] = useState(FOCUS_SECONDS);
   const [isRunning, setIsRunning] = useState(false);
   const phaseRef = useRef(phase);
+
+  const shellStyle = getWidgetShellStyle(widgetStyle);
+  const header = getWidgetHeaderMetrics(widgetStyle);
+  const readoutSize = widgetStyle?.textSize
+    ? Math.max(18, Math.round(widgetStyle.textSize * 1.9))
+    : undefined;
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -95,9 +109,9 @@ const DefaultClock = ({
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
 
-  const handleResize = (event, { size: newSize }) => setSize(newSize);
+  const handleResize = (event, { size: newSize }) => setLiveSize(newSize);
   const handleResizeStop = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(null);
     updateWidget(id, { w: newSize.width, h: newSize.height });
   };
   const handleDragStop = (event, data) => {
@@ -109,6 +123,7 @@ const DefaultClock = ({
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
+      zIndex={zIndex}
     >
       <div style={{ width: size.width, height: size.height }}>
         <ResizableWrapper
@@ -118,49 +133,67 @@ const DefaultClock = ({
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
-          <div className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden">
-            {/* Drag Handle & Mode Switcher */}
-            <div className="flex items-center justify-between px-3 h-8 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ft-muted)] truncate">
-                {tab === "clock" ? (
-                  <ClockIcon className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
-                ) : (
-                  <Timer className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
-                )}
-                <span className="truncate">
-                  {title || (tab === "clock" ? "Clock" : "Focus Timer")}
-                </span>
-              </div>
+          <div
+            style={shellStyle}
+            className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden"
+          >
+            {header.showHeader ? (
+              <div
+                style={{ height: `${header.height}px` }}
+                className="flex items-center justify-between px-3 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing"
+              >
+                <div
+                  style={{ fontSize: `${header.fontSize}px` }}
+                  className="flex items-center gap-1.5 font-medium text-[var(--ft-muted)] truncate"
+                >
+                  {tab === "clock" ? (
+                    <ClockIcon className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
+                  ) : (
+                    <Timer className="w-3 h-3 text-[var(--ft-accent)] shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {title || (tab === "clock" ? "Clock" : "Focus Timer")}
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-1 no-drag">
-                <button
-                  type="button"
-                  onClick={() => setTab("clock")}
-                  className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
-                    tab === "clock"
-                      ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                      : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
-                  }`}
-                >
-                  Time
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab("focus")}
-                  className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
-                    tab === "focus"
-                      ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
-                      : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
-                  }`}
-                >
-                  Focus
-                </button>
+                <div className="flex items-center gap-1 no-drag">
+                  <button
+                    type="button"
+                    onClick={() => setTab("clock")}
+                    className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+                      tab === "clock"
+                        ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
+                    }`}
+                  >
+                    Time
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab("focus")}
+                    className={`ft-pressable px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+                      tab === "focus"
+                        ? "bg-[var(--ft-accent-soft)] text-[var(--ft-accent)]"
+                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)]"
+                    }`}
+                  >
+                    Focus
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div
+                title="Drag widget"
+                className="h-3 w-full shrink-0 cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
+              />
+            )}
 
             {tab === "clock" ? (
               <div className="flex-1 flex flex-col items-center justify-center px-4 text-center select-none">
-                <div className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)]">
+                <div
+                  style={readoutSize ? { fontSize: `${readoutSize}px` } : undefined}
+                  className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)]"
+                >
                   {timeString}
                 </div>
                 <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] mt-1">
@@ -202,7 +235,10 @@ const DefaultClock = ({
                   </button>
                 </div>
 
-                <div className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)] select-none">
+                <div
+                  style={readoutSize ? { fontSize: `${readoutSize}px` } : undefined}
+                  className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)] select-none"
+                >
                   {mins}:{secs}
                 </div>
 

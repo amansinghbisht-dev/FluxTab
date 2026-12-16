@@ -175,8 +175,10 @@ const WorkBoard = () => {
               initialY={widget.y}
               initialW={widget.w}
               initialH={widget.h}
+              zIndex={widget.zIndex}
               title={widget.title}
               content={widget.content}
+              widgetStyle={widget.style}
             />
           );
         }
@@ -189,8 +191,10 @@ const WorkBoard = () => {
               initialY={widget.y}
               initialW={widget.w}
               initialH={widget.h}
+              zIndex={widget.zIndex}
               title={widget.title}
               content={widget.content}
+              widgetStyle={widget.style}
             />
           );
         }
@@ -201,7 +205,10 @@ const WorkBoard = () => {
               id={widget.id}
               initialX={widget.x}
               initialY={widget.y}
+              initialW={widget.w}
+              zIndex={widget.zIndex}
               showHints={widget.showHints}
+              widgetStyle={widget.style}
             />
           );
         }
@@ -214,9 +221,10 @@ const WorkBoard = () => {
                 initialY={widget.y}
                 initialW={widget.w}
                 initialH={widget.h}
-                title={widget.title}
+                zIndex={widget.zIndex}
                 variant={widget.variant}
                 autoSpin={widget.autoSpin}
+                widgetStyle={widget.style}
               />
             </Suspense>
           );
@@ -230,9 +238,11 @@ const WorkBoard = () => {
               initialY={widget.y}
               initialW={widget.w}
               initialH={widget.h}
+              zIndex={widget.zIndex}
               title={widget.title}
               use24h={widget.use24h}
               showSeconds={widget.showSeconds}
+              widgetStyle={widget.style}
             />
           );
         }
@@ -243,9 +253,12 @@ const WorkBoard = () => {
               id={widget.id}
               initialX={widget.x}
               initialY={widget.y}
+              zIndex={widget.zIndex}
               label={widget.label}
               url={widget.url}
               openInNewTab={widget.openInNewTab}
+              iconSize={widget.iconSize}
+              widgetStyle={widget.style}
             />
           );
         }

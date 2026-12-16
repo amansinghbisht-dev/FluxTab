@@ -4,6 +4,10 @@ import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { Check, Trash2, Clock } from "lucide-react";
 import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
+import {
+  getWidgetHeaderMetrics,
+  getWidgetShellStyle,
+} from "../../utils/widgetStyles";
 
 const DefaultChecklist = ({
   id,
@@ -11,8 +15,10 @@ const DefaultChecklist = ({
   initialY,
   initialW,
   initialH,
+  zIndex,
   title,
   content,
+  widgetStyle,
 }) => {
   const tasks = useMemo(
     () => (Array.isArray(content) ? content : []),
@@ -20,17 +26,21 @@ const DefaultChecklist = ({
   );
 
   const [minW, minH] = WIDGET_MIN_SIZES.checklist;
-  const [size, setSize] = useState({
+  const [liveSize, setLiveSize] = useState(null);
+  const size = liveSize ?? {
     width: Math.max(initialW || 300, minW),
     height: Math.max(initialH || 400, minH),
-  });
+  };
+
   const [newTask, setNewTask] = useState("");
   const [selectedRefresh, setSelectedRefresh] = useState("Daily");
   const { updateWidget } = useDashboard();
 
-  // --- AUTOMATIC REFRESH LOGIC (With Background Polling) ---
+  const shellStyle = getWidgetShellStyle(widgetStyle);
+  const header = getWidgetHeaderMetrics(widgetStyle);
+  const textSize = widgetStyle?.textSize;
+
   useEffect(() => {
-    // This function checks all tasks and un-checks them if their time is up
     const checkRefreshTimers = () => {
       if (tasks.length === 0) return;
 
@@ -50,14 +60,12 @@ const DefaultChecklist = ({
 
         let shouldReset = false;
 
-        // Evaluate all the different time options
         if (task.refresh === "30m" && diffMinutes >= 30) shouldReset = true;
         else if (task.refresh === "1h" && diffHours >= 1) shouldReset = true;
         else if (task.refresh === "2h" && diffHours >= 2) shouldReset = true;
         else if (task.refresh === "3h" && diffHours >= 3) shouldReset = true;
         else if (task.refresh === "12h" && diffHours >= 12) shouldReset = true;
         else if (task.refresh === "Daily") {
-          // Reset if the calendar day has changed
           if (
             completedDate.getDate() !== now.getDate() ||
             completedDate.getMonth() !== now.getMonth() ||
@@ -83,17 +91,11 @@ const DefaultChecklist = ({
       }
     };
 
-    // 1. Run the check immediately when the component mounts or tasks update
     checkRefreshTimers();
-
-    // 2. Set up a background timer to run the check every 60 seconds
     const intervalId = setInterval(checkRefreshTimers, 60000);
-
-    // Cleanup the timer when the widget is closed or re-rendered
     return () => clearInterval(intervalId);
   }, [tasks, id, updateWidget]);
 
-  // --- ADD TASK ---
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && newTask.trim() !== "") {
       e.preventDefault();
@@ -115,7 +117,6 @@ const DefaultChecklist = ({
     }
   };
 
-  // --- TOGGLE TASK ---
   const toggleTask = (taskId) => {
     const updatedTasks = tasks.map((t) => {
       if (t.taskId === taskId) {
@@ -131,7 +132,6 @@ const DefaultChecklist = ({
     updateWidget(id, { content: updatedTasks });
   };
 
-  // --- DELETE TASK ---
   const deleteTask = (taskId, e) => {
     e.stopPropagation();
     const updatedTasks = tasks.filter((t) => t.taskId !== taskId);
@@ -139,11 +139,11 @@ const DefaultChecklist = ({
   };
 
   const handleResize = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(newSize);
   };
 
   const handleResizeStop = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(null);
     updateWidget(id, { w: newSize.width, h: newSize.height });
   };
 
@@ -156,6 +156,7 @@ const DefaultChecklist = ({
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
+      zIndex={zIndex}
     >
       <div style={{ width: size.width, height: size.height }}>
         <ResizableWrapper
@@ -165,18 +166,32 @@ const DefaultChecklist = ({
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
-          <div className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden">
-            {/* Drag Handle */}
-            <div className="flex items-center justify-between px-3 h-7 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing">
-              <span className="text-[11px] font-medium text-[var(--ft-muted)] truncate">
-                {title || "Checklist"}
-                {tasks.length > 0 &&
-                  ` · ${tasks.filter((t) => t.done).length}/${tasks.length}`}
-              </span>
-              <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
-            </div>
+          <div
+            style={shellStyle}
+            className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden"
+          >
+            {header.showHeader ? (
+              <div
+                style={{ height: `${header.height}px` }}
+                className="flex items-center justify-between px-3 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing"
+              >
+                <span
+                  style={{ fontSize: `${header.fontSize}px` }}
+                  className="font-medium text-[var(--ft-muted)] truncate"
+                >
+                  {title || "Checklist"}
+                  {tasks.length > 0 &&
+                    ` · ${tasks.filter((t) => t.done).length}/${tasks.length}`}
+                </span>
+                <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
+              </div>
+            ) : (
+              <div
+                title="Drag widget"
+                className="h-3 w-full shrink-0 cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
+              />
+            )}
 
-            {/* Task List */}
             <div className="flex-1 overflow-y-auto ft-scroll p-3 no-drag flex flex-col gap-2">
               {tasks.length === 0 && (
                 <div className="text-[var(--ft-muted)] text-sm text-center mt-4 italic">
@@ -214,6 +229,7 @@ const DefaultChecklist = ({
                     </div>
 
                     <span
+                      style={textSize ? { fontSize: `${textSize}px` } : undefined}
                       className={`text-sm font-medium truncate ${
                         element.done
                           ? "line-through text-[var(--ft-muted)]"
@@ -224,7 +240,6 @@ const DefaultChecklist = ({
                     </span>
                   </div>
 
-                  {/* Actions Area: Refresh Tag & Delete Button */}
                   <div className="flex items-center gap-2 shrink-0 ml-2">
                     <span className="text-[10px] text-[var(--ft-muted)] flex items-center gap-1">
                       <Clock className="w-3 h-3" />
@@ -235,7 +250,7 @@ const DefaultChecklist = ({
                       type="button"
                       aria-label={`Delete task ${element.task}`}
                       onClick={(e) => deleteTask(element.taskId, e)}
-                      className="p-1 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="p-1 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -244,7 +259,6 @@ const DefaultChecklist = ({
               ))}
             </div>
 
-            {/* Input Area */}
             <div className="flex items-center p-3 border-t border-[var(--ft-border)] bg-black/20 shrink-0 gap-2">
               <input
                 type="text"
@@ -256,7 +270,6 @@ const DefaultChecklist = ({
                 spellCheck="false"
               />
 
-              {/* Dropdown Selector for Refresh Timing */}
               <select
                 value={selectedRefresh}
                 onChange={(e) => setSelectedRefresh(e.target.value)}

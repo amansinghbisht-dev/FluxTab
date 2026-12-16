@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import { useDashboard } from "../../context/useDashboard";
+import { getWidgetShellStyle } from "../../utils/widgetStyles";
 
 function getHostname(url) {
   try {
@@ -14,9 +15,12 @@ const DefaultLink = ({
   id,
   initialX,
   initialY,
+  zIndex,
   label,
   url,
   openInNewTab = false,
+  iconSize = 56,
+  widgetStyle,
 }) => {
   const { uiMode, updateWidget } = useDashboard();
   const [faviconFailed, setFaviconFailed] = useState(false);
@@ -33,6 +37,13 @@ const DefaultLink = ({
 
   const displayName = label?.trim() || hostname.replace(/^www\./, "") || "Link";
   const initial = displayName.slice(0, 1).toUpperCase();
+
+  const shellStyle = getWidgetShellStyle(widgetStyle);
+  const tileSize = Math.max(44, Math.min(96, iconSize || 56));
+  const imgSize = Math.round(tileSize * 0.56);
+  const labelSize = widgetStyle?.textSize
+    ? Math.max(10, Math.min(20, widgetStyle.textSize))
+    : 12;
 
   const handleDragStart = (event, data) => {
     dragStartRef.current = { x: data.x, y: data.y };
@@ -71,6 +82,7 @@ const DefaultLink = ({
       onDrag={handleDrag}
       onStop={handleDragStop}
       id={id}
+      zIndex={zIndex}
     >
       <a
         href={normalizedUrl}
@@ -78,9 +90,17 @@ const DefaultLink = ({
         rel={openInNewTab ? "noopener noreferrer" : undefined}
         onClick={handleClick}
         draggable={false}
-        className="group flex flex-col items-center gap-1.5 w-20 p-1.5 rounded-2xl cursor-grab active:cursor-grabbing select-none focus:outline-none"
+        className="group flex flex-col items-center gap-1.5 p-1.5 rounded-2xl cursor-grab active:cursor-grabbing select-none focus:outline-none"
+        style={{ width: `${Math.max(80, tileSize + 24)}px` }}
       >
-        <div className="ft-pressable ft-widget-shell w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center overflow-hidden group-hover:-translate-y-0.5 transition-transform duration-150">
+        <div
+          style={{
+            ...shellStyle,
+            width: `${tileSize}px`,
+            height: `${tileSize}px`,
+          }}
+          className="ft-pressable ft-widget-shell rounded-2xl shadow-xl flex items-center justify-center overflow-hidden group-hover:-translate-y-0.5 transition-transform duration-150"
+        >
           {faviconUrl && !faviconFailed ? (
             <img
               src={faviconUrl}
@@ -88,14 +108,18 @@ const DefaultLink = ({
               draggable={false}
               referrerPolicy="no-referrer"
               onError={() => setFaviconFailed(true)}
-              className="w-8 h-8 rounded-lg object-contain pointer-events-none"
+              style={{ width: `${imgSize}px`, height: `${imgSize}px` }}
+              className="rounded-lg object-contain pointer-events-none"
             />
           ) : (
             <span
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold pointer-events-none"
+              className="rounded-xl flex items-center justify-center text-sm font-bold pointer-events-none"
               style={{
-                backgroundColor: "var(--ft-accent-soft)",
-                color: "var(--ft-accent)",
+                width: `${imgSize + 6}px`,
+                height: `${imgSize + 6}px`,
+                backgroundColor:
+                  shellStyle["--ft-accent-soft"] || "var(--ft-accent-soft)",
+                color: shellStyle["--ft-accent"] || "var(--ft-accent)",
               }}
             >
               {initial}
@@ -103,7 +127,13 @@ const DefaultLink = ({
           )}
         </div>
 
-        <span className="text-xs font-medium text-center text-[var(--ft-text)] leading-tight line-clamp-2 max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] pointer-events-none">
+        <span
+          style={{
+            fontSize: `${labelSize}px`,
+            color: shellStyle["--ft-text"] || "var(--ft-text)",
+          }}
+          className="font-medium text-center leading-tight line-clamp-2 max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] pointer-events-none"
+        >
           {displayName}
         </span>
       </a>

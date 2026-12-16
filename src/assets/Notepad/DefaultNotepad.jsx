@@ -3,6 +3,10 @@ import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 import { WIDGET_MIN_SIZES } from "../../constants/widgetSizes";
+import {
+  getWidgetHeaderMetrics,
+  getWidgetShellStyle,
+} from "../../utils/widgetStyles";
 
 const DefaultNotepad = ({
   id,
@@ -10,19 +14,27 @@ const DefaultNotepad = ({
   initialY,
   initialW,
   initialH,
+  zIndex,
   title,
   content,
+  widgetStyle,
 }) => {
   const textareaRef = useRef(null);
   const [text, setText] = useState(content || "");
 
   const [minW, minH] = WIDGET_MIN_SIZES.notepad;
-  const [size, setSize] = useState({
-    width: Math.max(initialW || 250, minW),
-    height: Math.max(initialH || 180, minH),
-  });
+  const [liveSize, setLiveSize] = useState(null);
   const [minHeight, setMinHeight] = useState(minH);
   const { updateWidget } = useDashboard();
+
+  const size = liveSize ?? {
+    width: Math.max(initialW || 250, minW),
+    height: Math.max(initialH || 180, minH),
+  };
+
+  const shellStyle = getWidgetShellStyle(widgetStyle);
+  const header = getWidgetHeaderMetrics(widgetStyle);
+  const textSize = widgetStyle?.textSize;
 
   const adjustSize = useCallback(() => {
     const textarea = textareaRef.current;
@@ -32,20 +44,22 @@ const DefaultNotepad = ({
     const requiredTextHeight = textarea.scrollHeight;
     textarea.style.height = "100%";
 
-    const totalRequired = requiredTextHeight + 24;
+    const headerOffset = header.showHeader ? header.height : 12;
+    const totalRequired = requiredTextHeight + headerOffset;
 
-    setMinHeight(Math.max(150, totalRequired));
+    setMinHeight(Math.max(minH, totalRequired));
 
-    setSize((prev) => {
+    setLiveSize((prev) => {
+      if (!prev) return prev;
       const nextHeight = Math.max(prev.height, totalRequired);
       return nextHeight === prev.height
         ? prev
         : { width: prev.width, height: nextHeight };
     });
-  }, []);
+  }, [header.height, header.showHeader, minH]);
 
   const handleResize = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(newSize);
     requestAnimationFrame(adjustSize);
   };
 
@@ -54,11 +68,12 @@ const DefaultNotepad = ({
     if (text === savedContent) return;
 
     const timer = setTimeout(() => {
-      updateWidget(id, { content: text, h: size.height });
+      const nextH = Math.max(size.height, minHeight);
+      updateWidget(id, { content: text, h: nextH });
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [text, content, id, size.height, updateWidget]);
+  }, [text, content, id, size.height, minHeight, updateWidget]);
 
   useEffect(() => {
     if (!content) return;
@@ -67,7 +82,7 @@ const DefaultNotepad = ({
   }, [content, adjustSize]);
 
   const handleResizeStop = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(null);
     updateWidget(id, { w: newSize.width, h: newSize.height });
   };
 
@@ -80,6 +95,7 @@ const DefaultNotepad = ({
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
+      zIndex={zIndex}
     >
       <div style={{ width: size.width, height: size.height }}>
         <ResizableWrapper
@@ -89,13 +105,29 @@ const DefaultNotepad = ({
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
-          <div className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-3 h-7 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing">
-              <span className="text-[11px] font-medium text-[var(--ft-muted)] truncate">
-                {title || "Notepad"}
-              </span>
-              <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
-            </div>
+          <div
+            style={shellStyle}
+            className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden"
+          >
+            {header.showHeader ? (
+              <div
+                style={{ height: `${header.height}px` }}
+                className="flex items-center justify-between px-3 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing"
+              >
+                <span
+                  style={{ fontSize: `${header.fontSize}px` }}
+                  className="font-medium text-[var(--ft-muted)] truncate"
+                >
+                  {title || "Notepad"}
+                </span>
+                <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
+              </div>
+            ) : (
+              <div
+                title="Drag widget"
+                className="h-3 w-full shrink-0 cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
+              />
+            )}
 
             <textarea
               ref={textareaRef}
@@ -104,6 +136,7 @@ const DefaultNotepad = ({
                 setText(e.target.value);
                 requestAnimationFrame(adjustSize);
               }}
+              style={textSize ? { fontSize: `${textSize}px` } : undefined}
               className="w-full h-full p-4 bg-transparent resize-none no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] font-medium overflow-hidden block"
               placeholder="Jot down some notes..."
               spellCheck="false"

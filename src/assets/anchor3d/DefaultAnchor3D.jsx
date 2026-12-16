@@ -72,17 +72,21 @@ const DefaultAnchor3D = ({
   initialY,
   initialW,
   initialH,
+  zIndex,
   variant = "crystal",
   autoSpin = true,
+  widgetStyle,
 }) => {
   const { updateWidget, theme } = useDashboard();
   const resolved = resolveThemeTokens(theme);
+  const modelColor = widgetStyle?.accentColor || resolved.accent;
 
   const [minW, minH] = WIDGET_MIN_SIZES.anchor3d;
-  const [size, setSize] = useState({
+  const [liveSize, setLiveSize] = useState(null);
+  const size = liveSize ?? {
     width: Math.max(initialW || 240, minW),
     height: Math.max(initialH || 240, minH),
-  });
+  };
 
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
@@ -112,9 +116,9 @@ const DefaultAnchor3D = ({
   // Live accent updates without tearing down WebGL context
   useEffect(() => {
     const { primary, secondary } = materialRefs.current;
-    if (primary) primary.color.set(resolved.accent);
-    if (secondary) secondary.color.set(resolved.accent);
-  }, [resolved.accent]);
+    if (primary) primary.color.set(modelColor);
+    if (secondary) secondary.color.set(modelColor);
+  }, [modelColor]);
 
   useEffect(() => {
     if (isStaticMode) return;
@@ -150,7 +154,7 @@ const DefaultAnchor3D = ({
     const group = new THREE.Group();
     scene.add(group);
 
-    const accentColor = new THREE.Color(resolved.accent);
+    const accentColor = new THREE.Color(modelColor);
     const primaryMat = new THREE.MeshBasicMaterial({
       color: accentColor,
       wireframe: true,
@@ -282,14 +286,14 @@ const DefaultAnchor3D = ({
         activeAnchorOwner = null;
       }
     };
-  }, [id, isStaticMode, variant, autoSpin, resolved.accent]);
+  }, [id, isStaticMode, variant, autoSpin, modelColor]);
 
   const handleResize = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(newSize);
   };
 
   const handleResizeStop = (event, { size: newSize }) => {
-    setSize(newSize);
+    setLiveSize(null);
     updateWidget(id, { w: newSize.width, h: newSize.height });
   };
 
@@ -302,6 +306,7 @@ const DefaultAnchor3D = ({
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
+      zIndex={zIndex}
     >
       <div style={{ width: size.width, height: size.height }}>
         <ResizableWrapper
@@ -318,7 +323,7 @@ const DefaultAnchor3D = ({
           >
             {isStaticMode ? (
               <StaticAnchorFallback
-                accent={resolved.accent}
+                accent={modelColor}
                 variant={variant}
               />
             ) : (

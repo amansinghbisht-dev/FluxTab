@@ -176,6 +176,36 @@ export function DashboardProvider({ children }) {
     setSelectedWidget((prev) => (prev === id ? null : prev));
   }, []);
 
+  const duplicateWidget = useCallback((id) => {
+    setWidgets((prevWidgets) => {
+      const target = prevWidgets.find((w) => w.id === id);
+      if (!target) return prevWidgets;
+      const newId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${target.type}-${Date.now()}`;
+      return [
+        ...prevWidgets,
+        {
+          ...target,
+          id: newId,
+          x: (target.x ?? 40) + 28,
+          y: (target.y ?? 40) + 28,
+          style: target.style ? { ...target.style } : undefined,
+        },
+      ];
+    });
+  }, []);
+
+  const applyStyleToAllWidgets = useCallback((sourceStyle) => {
+    setWidgets((prevWidgets) =>
+      prevWidgets.map((w) => ({
+        ...w,
+        style: sourceStyle ? { ...sourceStyle } : undefined,
+      })),
+    );
+  }, []);
+
   const resetTheme = useCallback(() => {
     setTheme(DEFAULT_THEME);
   }, []);
@@ -189,6 +219,8 @@ export function DashboardProvider({ children }) {
         setUiMode,
         updateWidget,
         deleteWidget,
+        duplicateWidget,
+        applyStyleToAllWidgets,
         searchEngines,
         setSearchEngines,
         defaultEngine,
