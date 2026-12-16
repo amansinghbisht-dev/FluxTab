@@ -11,6 +11,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { useDashboard } from "../../context/useDashboard";
+import { findOpenSpot } from "../../utils/layoutHelpers";
 
 const ADD_OPTIONS = [
   {
@@ -45,10 +46,9 @@ const ADD_OPTIONS = [
   },
 ];
 
-const DefaultMenu = () => {
+const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
-  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
   const [linkLabel, setLinkLabel] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [openInNewTab, setOpenInNewTab] = useState(false);
@@ -59,7 +59,7 @@ const DefaultMenu = () => {
     if (widgetType === "link") {
       setIsAddMenuOpen(false);
       setIsOpen(false);
-      setIsLinkDialogOpen(true);
+      setIsLinkDialogOpen?.(true);
       setUiMode("default");
       setSelectedWidget(null);
       return;
@@ -82,22 +82,34 @@ const DefaultMenu = () => {
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `link-${Date.now()}`;
-    const centerX =
+    const prefX =
       typeof window !== "undefined"
-        ? Math.max(24, Math.round(window.innerWidth / 2 - 40 + (existingLinks % 4) * 96 - 140))
+        ? Math.max(
+            24,
+            Math.round(
+              window.innerWidth / 2 - 40 + (existingLinks % 4) * 96 - 140,
+            ),
+          )
         : 120;
-    const centerY =
+    const prefY =
       typeof window !== "undefined"
-        ? Math.max(120, Math.round(window.innerHeight * 0.36 + Math.floor(existingLinks / 4) * 100))
+        ? Math.max(
+            120,
+            Math.round(
+              window.innerHeight * 0.36 + Math.floor(existingLinks / 4) * 100,
+            ),
+          )
         : 200;
+
+    const spot = findOpenSpot(widgets, 88, 100, prefX, prefY);
 
     setWidgets((prev) => [
       ...prev,
       {
         id,
         type: "link",
-        x: centerX,
-        y: centerY,
+        x: spot.x,
+        y: spot.y,
         label: linkLabel.trim(),
         url: normalizedUrl,
         openInNewTab,
@@ -114,20 +126,23 @@ const DefaultMenu = () => {
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `searchbar-${Date.now()}`;
-    let x = 24;
-    let y = 48;
+    let prefX = 24;
+    let prefY = 48;
+    let barW = 540;
     if (typeof window !== "undefined") {
-      const barW =
+      barW =
         window.innerWidth < 640
           ? Math.min(window.innerWidth * 0.86, 540)
           : Math.min(window.innerWidth * 0.56, 560);
-      x = Math.max(16, Math.round((window.innerWidth - barW) / 2));
-      y = Math.max(48, Math.round(window.innerHeight * 0.14));
+      prefX = Math.max(16, Math.round((window.innerWidth - barW) / 2));
+      prefY = Math.max(48, Math.round(window.innerHeight * 0.14));
     }
+
+    const spot = findOpenSpot(widgets, barW, 88, prefX, prefY);
 
     setWidgets((prev) => [
       ...prev,
-      { id, type: "searchbar", x, y, showHints: true },
+      { id, type: "searchbar", x: spot.x, y: spot.y, showHints: true },
     ]);
     setIsAddMenuOpen(false);
     setIsOpen(false);
@@ -154,7 +169,7 @@ const DefaultMenu = () => {
                 type="button"
                 aria-label="Close shortcut dialog"
                 onClick={() => setIsLinkDialogOpen(false)}
-                className="ft-pressable text-xs text-[var(--ft-muted)] hover:text-[var(--ft-text)] px-2 py-1 rounded-lg bg-white/5"
+                className="ft-pressable text-xs text-[var(--ft-muted)] hover:text-[var(--ft-text)] px-2 py-1 rounded-lg bg-white/5 cursor-pointer"
               >
                 Esc
               </button>
@@ -250,7 +265,6 @@ const DefaultMenu = () => {
 
           {/* Add Button Container */}
           <div className="relative flex items-center justify-end">
-            {/* Sub-menu (Origin-aware Flyout to the left, wraps cleanly on mobile) */}
             <div
               style={{ transformOrigin: "right center" }}
               className={`ft-popover-enter absolute right-full mr-3 grid grid-cols-3 sm:flex items-center gap-2 w-max ${
@@ -286,7 +300,6 @@ const DefaultMenu = () => {
               </button>
             </div>
 
-            {/* Actual Plus Button */}
             <button
               type="button"
               aria-label="Add widget"
@@ -312,7 +325,6 @@ const DefaultMenu = () => {
           </div>
         </div>
 
-        {/* Main Toggle Button */}
         <button
           type="button"
           aria-label="Toggle dashboard menu"
