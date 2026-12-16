@@ -5,12 +5,17 @@ import { X } from "lucide-react";
 
 const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
   const nodeRef = useRef(null);
-  const { uiMode, setSelectedWidget, setWidgets } = useDashboard();
+  const { uiMode, selectedWidget, setSelectedWidget, setWidgets } =
+    useDashboard();
   const isEditing = uiMode === "edit";
+  const isSelected = isEditing && selectedWidget === id;
 
   const handleDelete = (e) => {
     e.stopPropagation();
     setWidgets((prevWidgets) => prevWidgets.filter((w) => w.id !== id));
+    if (selectedWidget === id) {
+      setSelectedWidget(null);
+    }
   };
 
   return (
@@ -21,7 +26,14 @@ const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
       defaultPosition={defaultPosition}
       onStop={onStop}
     >
-      <div ref={nodeRef} className="absolute">
+      <div
+        ref={nodeRef}
+        className={`absolute ${
+          isSelected
+            ? "ring-2 ring-[var(--ft-accent)] rounded-2xl shadow-lg"
+            : ""
+        }`}
+      >
         {children}
 
         {isEditing && (
