@@ -462,40 +462,41 @@ const DefaultClock = ({
                 : `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
             }}
           >
-            {/* Extruded shadow depth layers */}
-            <span
-              aria-hidden="true"
-              style={{
-                fontSize: `${fontSize3d}px`,
-                transform: "translateZ(-18px)",
-                color: "var(--ft-accent)",
-                opacity: 0.25,
-              }}
-              className="absolute inset-0 font-bold tracking-tight ft-tabular pointer-events-none select-none blur-[1px]"
-            >
-              {hh}:{mm}
-            </span>
-            <span
-              aria-hidden="true"
-              style={{
-                fontSize: `${fontSize3d}px`,
-                transform: "translateZ(-8px)",
-                color: "var(--ft-accent)",
-                opacity: 0.45,
-              }}
-              className="absolute inset-0 font-bold tracking-tight ft-tabular pointer-events-none select-none"
-            >
-              {hh}:{mm}
-            </span>
-            <span
-              style={{
-                fontSize: `${fontSize3d}px`,
-                transform: "translateZ(12px)",
-                textShadow: "0 10px 28px rgba(0,0,0,0.45)",
-              }}
-              className="relative font-bold tracking-tight ft-tabular text-[var(--ft-text)]"
-            >
-              {hh}:{mm}
+            <span className="relative inline-block">
+              <span
+                aria-hidden="true"
+                style={{
+                  fontSize: `${fontSize3d}px`,
+                  transform: "translateZ(-18px)",
+                  color: "var(--ft-accent)",
+                  opacity: 0.28,
+                }}
+                className="absolute inset-0 font-bold tracking-tight ft-tabular pointer-events-none select-none blur-[1px]"
+              >
+                {hh}:{mm}
+              </span>
+              <span
+                aria-hidden="true"
+                style={{
+                  fontSize: `${fontSize3d}px`,
+                  transform: "translateZ(-8px)",
+                  color: "var(--ft-accent)",
+                  opacity: 0.5,
+                }}
+                className="absolute inset-0 font-bold tracking-tight ft-tabular pointer-events-none select-none"
+              >
+                {hh}:{mm}
+              </span>
+              <span
+                style={{
+                  fontSize: `${fontSize3d}px`,
+                  transform: "translateZ(12px)",
+                  textShadow: "0 10px 28px rgba(0,0,0,0.45)",
+                }}
+                className="relative inline-block font-bold tracking-tight ft-tabular text-[var(--ft-text)]"
+              >
+                {hh}:{mm}
+              </span>
             </span>
             {showSeconds && (
               <span

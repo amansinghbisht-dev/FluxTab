@@ -119,6 +119,13 @@ export function getWidgetShellStyle(rawStyle) {
     inline.color = cfg.textColor;
   }
 
+  if (rawStyle?.["--ft-header"]) {
+    inline["--ft-header"] = rawStyle["--ft-header"];
+  }
+  if (rawStyle?.["--ft-muted"]) {
+    inline["--ft-muted"] = rawStyle["--ft-muted"];
+  }
+
   if (cfg.borderColor && mode !== "frameless") {
     inline["--ft-border"] = cfg.borderColor;
     inline.borderColor = cfg.borderColor;

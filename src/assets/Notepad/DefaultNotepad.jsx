@@ -205,6 +205,8 @@ const DefaultNotepad = ({
           textColor: widgetStyle?.textColor || stickyPreset.textColor,
           borderColor: widgetStyle?.borderColor || stickyPreset.borderColor,
           bgOpacity: widgetStyle?.bgOpacity ?? stickyPreset.bgOpacity,
+          "--ft-header": "rgba(0, 0, 0, 0.08)",
+          "--ft-muted": widgetStyle?.textColor || stickyPreset.textColor,
         }
       : notepadStyle === "code"
         ? { fontFamily: "mono", ...(widgetStyle || {}) }
