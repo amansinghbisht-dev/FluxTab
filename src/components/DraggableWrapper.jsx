@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import Draggable from "react-draggable";
 import { useDashboard } from "../context/useDashboard";
-import { X } from "lucide-react";
+import { Sliders, X } from "lucide-react";
+import { snapToGrid } from "../utils/layoutHelpers";
 
 const DraggableWrapper = ({
   children,
@@ -13,12 +14,19 @@ const DraggableWrapper = ({
   zIndex,
 }) => {
   const nodeRef = useRef(null);
-  const { uiMode, selectedWidget, setSelectedWidget, deleteWidget } =
-    useDashboard();
+  const {
+    uiMode,
+    setUiMode,
+    selectedWidget,
+    setSelectedWidget,
+    deleteWidget,
+    settings,
+  } = useDashboard();
   const [dragPos, setDragPos] = useState(null);
 
   const isEditing = uiMode === "edit";
   const isSelected = isEditing && selectedWidget === id;
+  const gridSnap = settings?.gridSnap || 0;
 
   const position = dragPos ?? {
     x: defaultPosition?.x ?? 0,
@@ -36,13 +44,17 @@ const DraggableWrapper = ({
   };
 
   const handleDrag = (e, data) => {
-    setDragPos({ x: data.x, y: data.y });
-    onDrag?.(e, data);
+    const x = gridSnap ? snapToGrid(data.x, gridSnap) : data.x;
+    const y = gridSnap ? snapToGrid(data.y, gridSnap) : data.y;
+    setDragPos({ x, y });
+    onDrag?.(e, { ...data, x, y });
   };
 
   const handleStop = (e, data) => {
+    const x = gridSnap ? snapToGrid(data.x, gridSnap) : data.x;
+    const y = gridSnap ? snapToGrid(data.y, gridSnap) : data.y;
     setDragPos(null);
-    onStop?.(e, data);
+    onStop?.(e, { ...data, x, y });
   };
 
   return (
@@ -57,6 +69,7 @@ const DraggableWrapper = ({
     >
       <div
         ref={nodeRef}
+        data-widget-id={id}
         style={zIndex ? { zIndex } : undefined}
         className={`absolute ${
           isSelected
@@ -77,15 +90,35 @@ const DraggableWrapper = ({
         )}
 
         {isEditing && (
-          <button
-            type="button"
-            aria-label="Delete widget"
-            title="Delete widget"
-            onClick={handleDelete}
-            className="no-drag ft-pressable absolute -top-3 -right-3 z-50 bg-red-500 hover:bg-red-600 rounded-full p-1 shadow-lg cursor-pointer"
-          >
-            <X className="w-4 h-4 text-white pointer-events-none" />
-          </button>
+          <>
+            <button
+              type="button"
+              aria-label="Inspect widget"
+              title="Customize widget"
+              onClick={(e) => {
+                e.stopPropagation();
+                setUiMode("edit");
+                setSelectedWidget(id);
+              }}
+              className="no-drag ft-pressable absolute -top-3 -left-3 z-50 rounded-full p-1 shadow-lg cursor-pointer"
+              style={{
+                backgroundColor: "var(--ft-accent)",
+                color: "var(--ft-accent-fg)",
+              }}
+            >
+              <Sliders className="w-3.5 h-3.5 pointer-events-none" />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Delete widget"
+              title="Delete widget"
+              onClick={handleDelete}
+              className="no-drag ft-pressable absolute -top-3 -right-3 z-50 bg-red-500 hover:bg-red-600 rounded-full p-1 shadow-lg cursor-pointer"
+            >
+              <X className="w-4 h-4 text-white pointer-events-none" />
+            </button>
+          </>
         )}
       </div>
     </Draggable>
