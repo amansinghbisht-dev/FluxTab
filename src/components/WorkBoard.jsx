@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import DefaultMenu from "../assets/menu/DefaultMenu";
 import DefaultNotepad from "../assets/Notepad/DefaultNotepad";
 import DefaultSearchbar from "../assets/Searchbar/default";
 import DefaultChecklist from "../assets/checklist/Default";
-import { useDashboard } from "../context/DashboardContext";
+import { useDashboard } from "../context/useDashboard";
 
 const WorkBoard = () => {
   const { uiMode, setUiMode, widgets, setWidgets, setSelectedWidget } =
@@ -13,6 +13,19 @@ const WorkBoard = () => {
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [drawBox, setDrawBox] = useState(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && uiMode !== "default") {
+        setIsDrawing(false);
+        setDrawBox(null);
+        setUiMode("default");
+        setSelectedWidget(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [uiMode, setUiMode, setSelectedWidget]);
 
   const handleMouseDown = (e) => {
     if (uiMode === "default") return;
@@ -43,15 +56,19 @@ const WorkBoard = () => {
     if (!isDrawing) return;
 
     if (drawBox && drawBox.w > 50 && drawBox.h > 50) {
+      const id =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const newWidget = {
-        id: Date.now(),
+        id,
         type: uiMode,
         x: drawBox.x,
         y: drawBox.y,
         w: drawBox.w,
         h: drawBox.h,
       };
-      setWidgets([...widgets, newWidget]);
+      setWidgets((prev) => [...prev, newWidget]);
     }
 
     setIsDrawing(false);
@@ -60,8 +77,7 @@ const WorkBoard = () => {
   };
 
   const getCursorClass = () => {
-    if (uiMode === "default") return "cursor-default";
-    if (uiMode === "edit") return "cursor-crosshair";
+    if (uiMode === "default" || uiMode === "edit") return "cursor-default";
     return "cursor-crosshair";
   };
 
@@ -70,6 +86,7 @@ const WorkBoard = () => {
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
       className={`relative w-screen h-screen overflow-hidden bg-slate-950 ${getCursorClass()}`}
     >
       {widgets.map((widget) => {

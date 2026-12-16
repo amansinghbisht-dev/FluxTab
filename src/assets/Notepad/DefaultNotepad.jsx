@@ -1,7 +1,7 @@
-import { useRef, useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
-import { useDashboard } from "../../context/DashboardContext";
+import { useDashboard } from "../../context/useDashboard";
 
 const DefaultNotepad = ({
   id,
@@ -12,13 +12,16 @@ const DefaultNotepad = ({
   content,
 }) => {
   const textareaRef = useRef(null);
-  const [text, settext] = useState(content || "");
+  const [text, setText] = useState(content || "");
 
-  const [size, setSize] = useState({ width: initialW, height: initialH });
+  const [size, setSize] = useState({
+    width: initialW || 250,
+    height: initialH || 180,
+  });
   const [minHeight, setMinHeight] = useState(150);
   const { updateWidget } = useDashboard();
 
-  const adjustSize = () => {
+  const adjustSize = useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
 
@@ -30,63 +33,52 @@ const DefaultNotepad = ({
 
     setMinHeight(Math.max(150, totalRequired));
 
-    setSize((prev) => ({
-      width: prev.width,
-      height: Math.max(prev.height, totalRequired),
-    }));
-  };
+    setSize((prev) => {
+      const nextHeight = Math.max(prev.height, totalRequired);
+      return nextHeight === prev.height
+        ? prev
+        : { width: prev.width, height: nextHeight };
+    });
+  }, []);
 
   const handleResize = (event, { size: newSize }) => {
     setSize(newSize);
-    adjustSize();
+    requestAnimationFrame(adjustSize);
   };
 
   useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const observer = new ResizeObserver(() => adjustSize());
-    observer.observe(textarea);
-
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    // Don't save on the initial mount if text is unchanged
-    if (text === content) return;
+    const savedContent = content ?? "";
+    if (text === savedContent) return;
 
     const timer = setTimeout(() => {
-      updateWidget(id, { content: text });
+      updateWidget(id, { content: text, h: size.height });
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [text, content, id, size.height, updateWidget]);
 
   useEffect(() => {
-    // Adjust height on first load if there is pre-saved text
-    if (content) {
-      adjustSize();
-    }
-  }, []);
+    if (!content) return;
+    const frame = requestAnimationFrame(adjustSize);
+    return () => cancelAnimationFrame(frame);
+  }, [content, adjustSize]);
 
   const handleResizeStop = (event, { size: newSize }) => {
+    setSize(newSize);
     updateWidget(id, { w: newSize.width, h: newSize.height });
   };
 
-  // 3. Triggered when the user FINISHES dragging
   const handleDragStop = (event, data) => {
     updateWidget(id, { x: data.x, y: data.y });
   };
 
   return (
     <DraggableWrapper
-      defaultPosition={{ x: initialX, y: initialY }}
+      defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
     >
-      <div
-        style={{ width: size.width, height: size.height }}
-      > 
+      <div style={{ width: size.width, height: size.height }}>
         <ResizableWrapper
           width={size.width}
           height={size.height}
@@ -103,8 +95,8 @@ const DefaultNotepad = ({
               ref={textareaRef}
               value={text}
               onChange={(e) => {
-                settext(e.target.value);
-                adjustSize();
+                setText(e.target.value);
+                requestAnimationFrame(adjustSize);
               }}
               className="w-full h-full p-4 bg-transparent resize-none no-drag outline-none text-slate-200 placeholder:text-slate-500 font-medium overflow-hidden block"
               placeholder="Jot down some notes..."

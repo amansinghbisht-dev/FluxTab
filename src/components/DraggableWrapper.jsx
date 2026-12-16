@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import Draggable from "react-draggable";
-import { useDashboard } from "../context/DashboardContext";
+import { useDashboard } from "../context/useDashboard";
 import { X } from "lucide-react";
 
 const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
@@ -10,7 +10,6 @@ const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
 
   const handleDelete = (e) => {
     e.stopPropagation();
-    console.log("delete");
     setWidgets((prevWidgets) => prevWidgets.filter((w) => w.id !== id));
   };
 
@@ -37,6 +36,9 @@ const DraggableWrapper = ({ children, defaultPosition, onStop, id }) => {
 
         {isEditing && (
           <button
+            type="button"
+            aria-label="Delete widget"
+            title="Delete widget"
             onClick={handleDelete}
             className="no-drag absolute -top-3 -right-3 z-50 bg-red-500 hover:bg-red-600 rounded-full p-1 shadow-lg transition-colors cursor-pointer"
           >

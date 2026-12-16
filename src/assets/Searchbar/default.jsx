@@ -1,6 +1,6 @@
 import { Search, Command } from "lucide-react";
 import DraggableWrapper from "../../components/DraggableWrapper";
-import { useDashboard } from "../../context/DashboardContext";
+import { useDashboard } from "../../context/useDashboard";
 
 const DefaultSearchbar = ({ id, initialX, initialY }) => {
   const { searchEngines, updateWidget } = useDashboard();
@@ -11,8 +11,8 @@ const DefaultSearchbar = ({ id, initialX, initialY }) => {
 
       if (!query) return;
 
-      const firstWord = query.split(" ")[0].toLowerCase();
-      const restOfQuery = query.substring(firstWord.length).trim();
+      const firstWord = query.split(/\s+/)[0].toLowerCase();
+      const restOfQuery = query.slice(firstWord.length).trim();
 
       const matchedEngine = searchEngines.find(
         (engine) => engine.snippet === firstWord,
@@ -36,10 +36,10 @@ const DefaultSearchbar = ({ id, initialX, initialY }) => {
 
   return (
     <DraggableWrapper
-      defaultPosition={{ x: initialX, y: initialY }}
+      defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
-      >
+    >
       <div className="flex items-center w-[40vw] px-4 py-3 bg-slate-900/50 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl transition-colors duration-300 focus-within:bg-slate-900/70 focus-within:border-slate-500/50 cursor-grab active:cursor-grabbing">
         <Search className="w-5 h-5 text-slate-400 mr-3 shrink-0" />
 

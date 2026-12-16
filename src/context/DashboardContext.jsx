@@ -1,47 +1,78 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useState } from "react";
+import { DashboardContext } from "./useDashboard";
 
-const DashboardContext = createContext();
+const DEFAULT_SEARCH_ENGINES = [
+  {
+    snippet: "yt",
+    homeLink: "https://www.youtube.com",
+    searchTag: "/results?search_query=",
+  },
+  {
+    snippet: "g",
+    homeLink: "https://www.google.com",
+    searchTag: "/search?q=",
+  },
+  {
+    snippet: "b",
+    homeLink: "https://www.bing.com",
+    searchTag: "/search?q=",
+  },
+  {
+    snippet: "wk",
+    homeLink: "https://en.wikipedia.org",
+    searchTag: "/wiki/Special:Search?search=",
+  },
+];
+
+function readStorage(key, fallback, legacyKey) {
+  try {
+    const raw =
+      localStorage.getItem(key) ??
+      (legacyKey ? localStorage.getItem(legacyKey) : null);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function getInitialWidgets() {
+  const saved = readStorage("fluxtab_widgets", []);
+  const widgets = Array.isArray(saved) ? saved : [];
+  if (widgets.some((w) => w.type === "searchbar")) {
+    return widgets;
+  }
+
+  const defaultX =
+    typeof window !== "undefined" ? Math.round(window.innerWidth * 0.3) : 0;
+  const defaultY =
+    typeof window !== "undefined"
+      ? Math.max(40, Math.round(window.innerHeight * 0.15))
+      : 0;
+
+  return [
+    ...widgets,
+    {
+      id: "default-searchbar",
+      type: "searchbar",
+      x: defaultX,
+      y: defaultY,
+    },
+  ];
+}
 
 export function DashboardProvider({ children }) {
-  const [widgets, setWidgets] = useState(() => {
-    const savedWidgets = localStorage.getItem("fluxtab_widgets");
-    // If data exists, parse it back into an array. If not, start with an empty array.
-    return savedWidgets ? JSON.parse(savedWidgets) : [];
-  });
+  const [widgets, setWidgets] = useState(getInitialWidgets);
   const [selectedWidget, setSelectedWidget] = useState(null);
 
   const [searchEngines, setSearchEngines] = useState(() => {
-    const savedEngines = localStorage.getItem("Fluxtab_searchEngines");
-    return savedEngines
-      ? JSON.parse(savedEngines)
-      : [
-          {
-            snippet: "yt",
-            homeLink: "https://www.youtube.com",
-            searchTag: "/results?search_query=",
-          },
-          {
-            snippet: "g",
-            homeLink: "https://www.google.com",
-            searchTag: "/search?q=",
-          },
-          {
-            snippet: "b",
-            homeLink: "https://www.bing.com",
-            searchTag: "/search?q=",
-          },
-          {
-            snippet: "wk",
-            homeLink: "https://en.wikipedia.org",
-            searchTag: "/wiki/Special:Search?search=",
-          },
-        ];
+    const saved = readStorage(
+      "fluxtab_searchEngines",
+      DEFAULT_SEARCH_ENGINES,
+      "Fluxtab_searchEngines",
+    );
+    return Array.isArray(saved) ? saved : DEFAULT_SEARCH_ENGINES;
   });
 
   const [uiMode, setUiMode] = useState("default");
@@ -57,33 +88,14 @@ export function DashboardProvider({ children }) {
     );
   }, [searchEngines]);
 
-  useEffect(() => {
-    setWidgets((prevWidgets) => {
-      const hasSearchbar = prevWidgets.some((w) => w.type === "searchbar");
-
-      if (hasSearchbar) {
-        return prevWidgets;
-      }
-
-      return [
-        ...prevWidgets,
-        {
-          id: "default-searchbar",
-          type: "searchbar",
-          x: 0,
-          y: 0,
-        },
-      ];
-    });
-  }, []);
-
-  const updateWidget = (id, newProps) => {
+  const updateWidget = useCallback((id, newProps) => {
     setWidgets((prevWidgets) =>
       prevWidgets.map((widget) =>
         widget.id === id ? { ...widget, ...newProps } : widget,
       ),
     );
-  };
+  }, []);
+
   return (
     <DashboardContext.Provider
       value={{
@@ -102,6 +114,3 @@ export function DashboardProvider({ children }) {
     </DashboardContext.Provider>
   );
 }
-
-// Custom hook to easily grab this data from any file
-export const useDashboard = () => useContext(DashboardContext);

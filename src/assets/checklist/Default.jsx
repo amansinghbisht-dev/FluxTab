@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import ResizableWrapper from "../../components/ResizableWrapper";
-import { useDashboard } from "../../context/DashboardContext";
+import { useDashboard } from "../../context/useDashboard";
 import { Check, Trash2, Clock } from "lucide-react";
 
 const DefaultChecklist = ({
@@ -12,7 +12,10 @@ const DefaultChecklist = ({
   initialH,
   content,
 }) => {
-  const tasks = Array.isArray(content) ? content : [];
+  const tasks = useMemo(
+    () => (Array.isArray(content) ? content : []),
+    [content],
+  );
 
   const [size, setSize] = useState({
     width: initialW || 300,
@@ -37,7 +40,8 @@ const DefaultChecklist = ({
         }
 
         const completedDate = new Date(task.lastCompleted);
-        const diffMs = Math.abs(now - completedDate);
+        const diffMs = now - completedDate;
+        if (diffMs < 0) return task;
         const diffMinutes = diffMs / (1000 * 60);
         const diffHours = diffMs / (1000 * 60 * 60);
 
@@ -59,7 +63,7 @@ const DefaultChecklist = ({
             shouldReset = true;
           }
         } else if (task.refresh === "Weekly") {
-          const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+          const diffDays = diffMs / (1000 * 60 * 60 * 24);
           if (diffDays >= 7) shouldReset = true;
         }
 
@@ -91,8 +95,12 @@ const DefaultChecklist = ({
     if (e.key === "Enter" && newTask.trim() !== "") {
       e.preventDefault();
 
+      const taskId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const newTaskObj = {
-        taskId: Date.now(),
+        taskId,
         task: newTask.trim(),
         refresh: selectedRefresh,
         done: false,
@@ -127,6 +135,10 @@ const DefaultChecklist = ({
     updateWidget(id, { content: updatedTasks });
   };
 
+  const handleResize = (event, { size: newSize }) => {
+    setSize(newSize);
+  };
+
   const handleResizeStop = (event, { size: newSize }) => {
     setSize(newSize);
     updateWidget(id, { w: newSize.width, h: newSize.height });
@@ -138,7 +150,7 @@ const DefaultChecklist = ({
 
   return (
     <DraggableWrapper
-      defaultPosition={{ x: initialX, y: initialY }}
+      defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
       onStop={handleDragStop}
       id={id}
     >
@@ -147,6 +159,7 @@ const DefaultChecklist = ({
           width={size.width}
           height={size.height}
           minConstraints={[280, 200]}
+          onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
           <div className="flex flex-col w-full h-full bg-slate-900/50 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl overflow-hidden transition-colors duration-300 focus-within:bg-slate-900/70 focus-within:border-slate-500/50">
@@ -206,6 +219,8 @@ const DefaultChecklist = ({
                     </span>
 
                     <button
+                      type="button"
+                      aria-label={`Delete task ${element.task}`}
                       onClick={(e) => deleteTask(element.taskId, e)}
                       className="p-1 text-slate-500 hover:text-red-400 hover:bg-red-400/10 rounded opacity-0 group-hover:opacity-100 transition-opacity"
                     >

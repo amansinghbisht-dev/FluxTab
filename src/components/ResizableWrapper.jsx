@@ -7,7 +7,7 @@ const ResizableWrapper = forwardRef(
     ref,
   ) => {
     return (
-      <div ref={ref} className="w-fit h-fit absolute" {...props}>
+      <div ref={ref} className="w-fit h-fit relative" {...props}>
         <ResizableBox
           width={width || 200}
           height={height || 150}

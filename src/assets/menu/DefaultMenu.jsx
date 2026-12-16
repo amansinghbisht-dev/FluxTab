@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { ChevronDown, Plus, Pencil, StickyNote, ListTodo } from "lucide-react";
-import { useDashboard } from "../../context/DashboardContext";
+import { useDashboard } from "../../context/useDashboard";
 
 const DefaultMenu = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
-  const { uiMode, setUiMode } = useDashboard(); // Fixed capitalization
+  const { uiMode, setUiMode } = useDashboard();
 
   const toggleDrawMode = (widgetType) => {
     setUiMode(uiMode === widgetType ? "default" : widgetType);
-    console.log(`Draw mode activated for: ${widgetType}`);
-
     setIsAddMenuOpen(false);
     setIsOpen(false);
   };
@@ -19,6 +17,8 @@ const DefaultMenu = () => {
     <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse items-center gap-3">
       {/* Main Toggle Button */}
       <button
+        type="button"
+        aria-label="Toggle dashboard menu"
         onClick={() => {
           setIsOpen(!isOpen);
           if (isOpen) setIsAddMenuOpen(false);
@@ -41,7 +41,10 @@ const DefaultMenu = () => {
       >
         {/* Edit Button */}
         <button
-          onClick={() => setUiMode(uiMode == "edit" ? "default" : "edit")}
+          type="button"
+          aria-label="Toggle edit mode"
+          title="Edit mode"
+          onClick={() => setUiMode(uiMode === "edit" ? "default" : "edit")}
           className={`w-11 h-11 rounded-full backdrop-blur-xl border shadow-xl flex items-center justify-center transition-colors duration-300 z-10 ${
             uiMode === "edit"
               ? "bg-blue-600 border-blue-500 text-white hover:bg-blue-500"
@@ -63,6 +66,8 @@ const DefaultMenu = () => {
           >
             {/* Notepad Option */}
             <button
+              type="button"
+              aria-label="Add Notepad"
               onClick={() => toggleDrawMode("notepad")}
               className="w-10 h-10 rounded-full bg-slate-900/80 backdrop-blur-xl border border-slate-700/50 shadow-xl flex items-center justify-center text-amber-200 hover:text-amber-100 hover:bg-slate-800/80 transition-colors duration-300"
               title="Add Notepad"
@@ -72,6 +77,8 @@ const DefaultMenu = () => {
 
             {/* Checklist Option */}
             <button
+              type="button"
+              aria-label="Add Checklist"
               onClick={() => toggleDrawMode("checklist")}
               className="w-10 h-10 rounded-full bg-slate-900/80 backdrop-blur-xl border border-slate-700/50 shadow-xl flex items-center justify-center text-emerald-200 hover:text-emerald-100 hover:bg-slate-800/80 transition-colors duration-300"
               title="Add Checklist"
@@ -82,6 +89,8 @@ const DefaultMenu = () => {
 
           {/* Actual Plus Button */}
           <button
+            type="button"
+            aria-label="Add widget"
             onClick={() => setIsAddMenuOpen(!isAddMenuOpen)}
             className={`w-11 h-11 rounded-full backdrop-blur-xl border shadow-xl flex items-center justify-center transition-colors duration-300 z-10 ${
               isAddMenuOpen
