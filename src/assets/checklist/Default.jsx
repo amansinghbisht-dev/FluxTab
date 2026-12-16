@@ -151,6 +151,15 @@ const DefaultChecklist = ({
     updateWidget(id, { x: data.x, y: data.y });
   };
 
+  const maxW =
+    typeof window !== "undefined"
+      ? Math.max(minW, window.innerWidth - (initialX ?? 0) - 16)
+      : 1400;
+  const maxH =
+    typeof window !== "undefined"
+      ? Math.max(minH, window.innerHeight - (initialY ?? 0) - 16)
+      : 1000;
+
   return (
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
@@ -163,6 +172,7 @@ const DefaultChecklist = ({
           width={size.width}
           height={size.height}
           minConstraints={[minW, minH]}
+          maxConstraints={[maxW, maxH]}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
@@ -259,13 +269,13 @@ const DefaultChecklist = ({
               ))}
             </div>
 
-            <div className="flex items-center p-3 border-t border-[var(--ft-border)] bg-black/20 shrink-0 gap-2">
+            <div className="flex items-center p-3 border-t border-[var(--ft-border)] bg-black/20 shrink-0 gap-2 min-w-0">
               <input
                 type="text"
                 value={newTask}
                 onChange={(e) => setNewTask(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="flex-1 bg-transparent no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-sm font-medium"
+                className="flex-1 min-w-0 bg-transparent no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-sm font-medium"
                 placeholder="Add a task & press Enter..."
                 spellCheck="false"
               />

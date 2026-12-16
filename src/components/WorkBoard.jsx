@@ -118,6 +118,39 @@ const WorkBoard = () => {
         backgroundImage: resolvedTheme.preset.background,
       };
 
+  useEffect(() => {
+    const clampWidgetsToViewport = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      setWidgets((prev) => {
+        let changed = false;
+        const next = prev.map((w) => {
+          const widgetW =
+            w.type === "searchbar"
+              ? Math.min(vw * 0.88, w.w || 540)
+              : w.type === "link"
+                ? Math.max(80, (w.iconSize || 56) + 24)
+                : w.w || 240;
+          const widgetH = w.type === "link" ? 100 : w.type === "searchbar" ? 84 : w.h || 180;
+          const maxX = Math.max(0, vw - Math.min(widgetW, vw - 16));
+          const maxY = Math.max(0, vh - Math.min(widgetH, vh - 16));
+          const clampedX = Math.max(0, Math.min(w.x ?? 0, maxX));
+          const clampedY = Math.max(0, Math.min(w.y ?? 0, maxY));
+          if (clampedX !== w.x || clampedY !== w.y) {
+            changed = true;
+            return { ...w, x: clampedX, y: clampedY };
+          }
+          return w;
+        });
+        return changed ? next : prev;
+      });
+    };
+
+    clampWidgetsToViewport();
+    window.addEventListener("resize", clampWidgetsToViewport);
+    return () => window.removeEventListener("resize", clampWidgetsToViewport);
+  }, [setWidgets]);
+
   return (
     <div
       onPointerDown={handlePointerDown}
@@ -125,7 +158,7 @@ const WorkBoard = () => {
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       style={canvasStyle}
-      className={`relative w-screen h-screen overflow-hidden select-none ${getCursorClass()}`}
+      className={`relative w-full h-full overflow-hidden select-none ${getCursorClass()}`}
     >
       {/* Dynamic Dim Overlay for Wallpaper Legibility */}
       {theme.wallpaperDataUrl && (

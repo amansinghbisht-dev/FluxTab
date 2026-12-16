@@ -118,6 +118,15 @@ const DefaultClock = ({
     updateWidget(id, { x: data.x, y: data.y });
   };
 
+  const maxW =
+    typeof window !== "undefined"
+      ? Math.max(minW, window.innerWidth - (initialX ?? 0) - 16)
+      : 1400;
+  const maxH =
+    typeof window !== "undefined"
+      ? Math.max(minH, window.innerHeight - (initialY ?? 0) - 16)
+      : 1000;
+
   return (
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
@@ -130,6 +139,7 @@ const DefaultClock = ({
           width={size.width}
           height={size.height}
           minConstraints={[minW, minH]}
+          maxConstraints={[maxW, maxH]}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
@@ -189,14 +199,14 @@ const DefaultClock = ({
             )}
 
             {tab === "clock" ? (
-              <div className="flex-1 flex flex-col items-center justify-center px-4 text-center select-none">
+              <div className="flex-1 flex flex-col items-center justify-center px-3 text-center select-none overflow-hidden min-w-0">
                 <div
                   style={readoutSize ? { fontSize: `${readoutSize}px` } : undefined}
-                  className="text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)]"
+                  className="text-2xl sm:text-4xl font-semibold tracking-tight tabular-nums text-[var(--ft-text)] max-w-full truncate"
                 >
                   {timeString}
                 </div>
-                <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] mt-1">
+                <div className="text-xs sm:text-sm font-medium text-[var(--ft-muted)] mt-1 max-w-full truncate">
                   {dateString}
                 </div>
               </div>

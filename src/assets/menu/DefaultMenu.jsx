@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Bookmark,
-  ChevronDown,
+  ChevronUp,
   Clock,
   ListTodo,
   Pencil,
@@ -209,110 +209,34 @@ const DefaultMenu = () => {
       )}
 
       <div
-        className="no-drag fixed bottom-6 right-6 z-50 flex flex-col-reverse items-center gap-3"
+        className="no-drag fixed bottom-6 right-6 z-50 flex flex-col items-center"
         onPointerDown={(e) => e.stopPropagation()}
       >
-      {/* Main Toggle Button */}
-      <button
-        type="button"
-        aria-label="Toggle dashboard menu"
-        aria-expanded={isOpen}
-        onClick={() => {
-          setIsOpen((prev) => !prev);
-          if (isOpen) setIsAddMenuOpen(false);
-        }}
-        className="ft-pressable w-14 h-14 rounded-full ft-widget-shell shadow-2xl flex items-center justify-center text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
-      >
-        <ChevronDown
-          className={`w-6 h-6 transition-transform duration-200 ${
-            isOpen ? "rotate-180" : "rotate-0"
+        <div
+          style={{ transformOrigin: "bottom center" }}
+          className={`ft-popover-enter absolute bottom-full mb-3 flex flex-col gap-3 items-center ${
+            isOpen
+              ? "opacity-100 scale-100 translate-y-0"
+              : "opacity-0 scale-95 translate-y-2 pointer-events-none"
           }`}
-        />
-      </button>
-
-      <div
-        style={{ transformOrigin: "bottom center" }}
-        className={`ft-popover-enter flex flex-col gap-3 items-center ${
-          isOpen
-            ? "opacity-100 scale-100 translate-y-0"
-            : "opacity-0 scale-95 translate-y-2 pointer-events-none"
-        }`}
-      >
-        {/* Edit Button */}
-        <button
-          type="button"
-          aria-label="Toggle edit mode"
-          title="Edit & Theme"
-          onClick={() => {
-            if (uiMode === "edit") {
-              setUiMode("default");
-              setSelectedWidget(null);
-            } else {
-              setUiMode("edit");
-              setSelectedWidget("background");
-            }
-          }}
-          className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer"
-          style={
-            uiMode === "edit"
-              ? {
-                  backgroundColor: "var(--ft-accent)",
-                  borderColor: "var(--ft-accent)",
-                  color: "var(--ft-accent-fg)",
-                }
-              : undefined
-          }
         >
-          <Pencil className="w-4 h-4" />
-        </button>
-
-        {/* Add Button Container */}
-        <div className="relative flex items-center justify-end">
-          {/* Sub-menu (Origin-aware Flyout to the left, wraps cleanly on mobile) */}
-          <div
-            style={{ transformOrigin: "right center" }}
-            className={`ft-popover-enter absolute right-full mr-3 grid grid-cols-3 sm:flex items-center gap-2 w-max ${
-              isAddMenuOpen
-                ? "opacity-100 scale-100 translate-x-0"
-                : "opacity-0 scale-95 translate-x-2 pointer-events-none"
-            }`}
-          >
-            {ADD_OPTIONS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.type}
-                  type="button"
-                  aria-label={item.label}
-                  title={item.label}
-                  onClick={() => toggleDrawMode(item.type)}
-                  className={`ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer ${item.colorClass}`}
-                >
-                  <Icon className="w-4 h-4" />
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              aria-label="Add Searchbar"
-              title="Add Searchbar"
-              onClick={spawnSearchbar}
-              className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer text-slate-200 hover:text-white"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Actual Plus Button */}
+          {/* Edit Button */}
           <button
             type="button"
-            aria-label="Add widget"
-            aria-expanded={isAddMenuOpen}
-            onClick={() => setIsAddMenuOpen((prev) => !prev)}
+            aria-label="Toggle edit mode"
+            title="Edit & Theme"
+            onClick={() => {
+              if (uiMode === "edit") {
+                setUiMode("default");
+                setSelectedWidget(null);
+              } else {
+                setUiMode("edit");
+                setSelectedWidget("background");
+              }
+            }}
             className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer"
             style={
-              isAddMenuOpen
+              uiMode === "edit"
                 ? {
                     backgroundColor: "var(--ft-accent)",
                     borderColor: "var(--ft-accent)",
@@ -321,15 +245,92 @@ const DefaultMenu = () => {
                 : undefined
             }
           >
-            <Plus
-              className={`w-5 h-5 transition-transform duration-200 ${
-                isAddMenuOpen ? "rotate-45" : "rotate-0"
-              }`}
-            />
+            <Pencil className="w-4 h-4" />
           </button>
+
+          {/* Add Button Container */}
+          <div className="relative flex items-center justify-end">
+            {/* Sub-menu (Origin-aware Flyout to the left, wraps cleanly on mobile) */}
+            <div
+              style={{ transformOrigin: "right center" }}
+              className={`ft-popover-enter absolute right-full mr-3 grid grid-cols-3 sm:flex items-center gap-2 w-max ${
+                isAddMenuOpen
+                  ? "opacity-100 scale-100 translate-x-0"
+                  : "opacity-0 scale-95 translate-x-2 pointer-events-none"
+              }`}
+            >
+              {ADD_OPTIONS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.type}
+                    type="button"
+                    aria-label={item.label}
+                    title={item.label}
+                    onClick={() => toggleDrawMode(item.type)}
+                    className={`ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer ${item.colorClass}`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                aria-label="Add Searchbar"
+                title="Add Searchbar"
+                onClick={spawnSearchbar}
+                className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer text-slate-200 hover:text-white"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Actual Plus Button */}
+            <button
+              type="button"
+              aria-label="Add widget"
+              aria-expanded={isAddMenuOpen}
+              onClick={() => setIsAddMenuOpen((prev) => !prev)}
+              className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer"
+              style={
+                isAddMenuOpen
+                  ? {
+                      backgroundColor: "var(--ft-accent)",
+                      borderColor: "var(--ft-accent)",
+                      color: "var(--ft-accent-fg)",
+                    }
+                  : undefined
+              }
+            >
+              <Plus
+                className={`w-5 h-5 transition-transform duration-200 ${
+                  isAddMenuOpen ? "rotate-45" : "rotate-0"
+                }`}
+              />
+            </button>
+          </div>
         </div>
+
+        {/* Main Toggle Button */}
+        <button
+          type="button"
+          aria-label="Toggle dashboard menu"
+          title="Menu (Add & Edit Widgets)"
+          aria-expanded={isOpen}
+          onClick={() => {
+            setIsOpen((prev) => !prev);
+            if (isOpen) setIsAddMenuOpen(false);
+          }}
+          className="ft-pressable w-14 h-14 rounded-full ft-inspector-shell shadow-2xl flex items-center justify-center text-[var(--ft-text)] hover:border-[var(--ft-accent)] cursor-pointer ring-1 ring-white/15"
+        >
+          <ChevronUp
+            className={`w-6 h-6 transition-transform duration-200 ${
+              isOpen ? "rotate-180" : "rotate-0"
+            }`}
+          />
+        </button>
       </div>
-    </div>
     </>
   );
 };

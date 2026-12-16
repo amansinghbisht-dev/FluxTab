@@ -301,6 +301,15 @@ const DefaultAnchor3D = ({
     updateWidget(id, { x: data.x, y: data.y });
   };
 
+  const maxW =
+    typeof window !== "undefined"
+      ? Math.max(minW, window.innerWidth - (initialX ?? 0) - 16)
+      : 1400;
+  const maxH =
+    typeof window !== "undefined"
+      ? Math.max(minH, window.innerHeight - (initialY ?? 0) - 16)
+      : 1000;
+
   return (
     <DraggableWrapper
       defaultPosition={{ x: initialX ?? 0, y: initialY ?? 0 }}
@@ -313,6 +322,7 @@ const DefaultAnchor3D = ({
           width={size.width}
           height={size.height}
           minConstraints={[minW, minH]}
+          maxConstraints={[maxW, maxH]}
           className="ft-frameless-resizable"
           onResize={handleResize}
           onResizeStop={handleResizeStop}

@@ -3,7 +3,17 @@ import { ResizableBox } from "react-resizable";
 
 const ResizableWrapper = forwardRef(
   (
-    { children, className, width, height, minConstraints, onResize, onResizeStop, ...props },
+    {
+      children,
+      className,
+      width,
+      height,
+      minConstraints,
+      maxConstraints,
+      onResize,
+      onResizeStop,
+      ...props
+    },
     ref,
   ) => {
     return (
@@ -12,6 +22,7 @@ const ResizableWrapper = forwardRef(
           width={width || 200}
           height={height || 150}
           minConstraints={minConstraints || [150, 100]}
+          maxConstraints={maxConstraints}
           onResize={onResize}
           className={className}
           onResizeStop={onResizeStop}

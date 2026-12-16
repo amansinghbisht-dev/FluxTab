@@ -27,9 +27,10 @@ const DefaultNotepad = ({
   const [minHeight, setMinHeight] = useState(minH);
   const { updateWidget } = useDashboard();
 
+  const baseH = Math.max(initialH || 180, minH);
   const size = liveSize ?? {
     width: Math.max(initialW || 250, minW),
-    height: Math.max(initialH || 180, minH),
+    height: baseH,
   };
 
   const shellStyle = getWidgetShellStyle(widgetStyle);
@@ -46,17 +47,24 @@ const DefaultNotepad = ({
 
     const headerOffset = header.showHeader ? header.height : 12;
     const totalRequired = requiredTextHeight + headerOffset;
+    const nextMin = Math.max(minH, totalRequired);
 
-    setMinHeight(Math.max(minH, totalRequired));
+    setMinHeight((prev) => (prev === nextMin ? prev : nextMin));
 
     setLiveSize((prev) => {
-      if (!prev) return prev;
-      const nextHeight = Math.max(prev.height, totalRequired);
-      return nextHeight === prev.height
-        ? prev
-        : { width: prev.width, height: nextHeight };
+      if (prev) {
+        const nextHeight = Math.max(prev.height, totalRequired);
+        return nextHeight === prev.height
+          ? prev
+          : { width: prev.width, height: nextHeight };
+      }
+      return prev;
     });
-  }, [header.height, header.showHeader, minH]);
+
+    if (totalRequired > baseH) {
+      updateWidget(id, { h: totalRequired });
+    }
+  }, [baseH, header.height, header.showHeader, id, minH, updateWidget]);
 
   const handleResize = (event, { size: newSize }) => {
     setLiveSize(newSize);
@@ -76,10 +84,9 @@ const DefaultNotepad = ({
   }, [text, content, id, size.height, minHeight, updateWidget]);
 
   useEffect(() => {
-    if (!content) return;
     const frame = requestAnimationFrame(adjustSize);
     return () => cancelAnimationFrame(frame);
-  }, [content, adjustSize]);
+  }, [content, textSize, adjustSize]);
 
   const handleResizeStop = (event, { size: newSize }) => {
     setLiveSize(null);
@@ -89,6 +96,15 @@ const DefaultNotepad = ({
   const handleDragStop = (event, data) => {
     updateWidget(id, { x: data.x, y: data.y });
   };
+
+  const maxW =
+    typeof window !== "undefined"
+      ? Math.max(minW, window.innerWidth - (initialX ?? 0) - 16)
+      : 1400;
+  const maxH =
+    typeof window !== "undefined"
+      ? Math.max(minHeight, window.innerHeight - (initialY ?? 0) - 16)
+      : 1000;
 
   return (
     <DraggableWrapper
@@ -102,6 +118,7 @@ const DefaultNotepad = ({
           width={size.width}
           height={size.height}
           minConstraints={[minW, minHeight]}
+          maxConstraints={[maxW, maxH]}
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
