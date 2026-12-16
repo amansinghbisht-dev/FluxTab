@@ -1,18 +1,42 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import DefaultMenu from "../assets/menu/DefaultMenu";
 import DefaultNotepad from "../assets/Notepad/DefaultNotepad";
 import DefaultSearchbar from "../assets/Searchbar/default";
 import DefaultChecklist from "../assets/checklist/Default";
+import DefaultClock from "../assets/clock/DefaultClock";
+import DefaultBookmarks from "../assets/bookmarks/DefaultBookmarks";
+import EditInspector from "./EditInspector";
 import { useDashboard } from "../context/useDashboard";
+import { resolveThemeTokens } from "../utils/themeEngine";
+
+const DefaultAnchor3D = lazy(
+  () => import("../assets/anchor3d/DefaultAnchor3D"),
+);
+
+const WIDGET_LABELS = {
+  notepad: "Notepad",
+  checklist: "Checklist",
+  anchor3d: "3D Anchor",
+  clock: "Clock & Focus",
+  bookmarks: "Quick Links",
+};
 
 const WorkBoard = () => {
-  const { uiMode, setUiMode, widgets, setWidgets, setSelectedWidget } =
-    useDashboard();
+  const {
+    uiMode,
+    setUiMode,
+    widgets,
+    setWidgets,
+    setSelectedWidget,
+    theme,
+  } = useDashboard();
 
   // Local state for the drawing engine
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [drawBox, setDrawBox] = useState(null);
+
+  const resolvedTheme = resolveThemeTokens(theme);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -27,7 +51,7 @@ const WorkBoard = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [uiMode, setUiMode, setSelectedWidget]);
 
-  const handleMouseDown = (e) => {
+  const handlePointerDown = (e) => {
     if (uiMode === "default") return;
 
     if (uiMode === "edit") {
@@ -36,12 +60,14 @@ const WorkBoard = () => {
       }
       return;
     }
+
+    if (e.target !== e.currentTarget) return;
     setIsDrawing(true);
     setStartPos({ x: e.clientX, y: e.clientY });
     setDrawBox({ x: e.clientX, y: e.clientY, w: 0, h: 0 });
   };
 
-  const handleMouseMove = (e) => {
+  const handlePointerMove = (e) => {
     if (!isDrawing) return;
 
     setDrawBox({
@@ -52,7 +78,7 @@ const WorkBoard = () => {
     });
   };
 
-  const handleMouseUp = () => {
+  const handlePointerUp = () => {
     if (!isDrawing) return;
 
     if (drawBox && drawBox.w > 50 && drawBox.h > 50) {
@@ -81,14 +107,63 @@ const WorkBoard = () => {
     return "cursor-crosshair";
   };
 
+  const canvasStyle = theme.wallpaperDataUrl
+    ? {
+        backgroundImage: `url(${theme.wallpaperDataUrl})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : {
+        backgroundImage: resolvedTheme.preset.background,
+      };
+
   return (
     <div
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
-      className={`relative w-screen h-screen overflow-hidden bg-slate-950 ${getCursorClass()}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      style={canvasStyle}
+      className={`relative w-screen h-screen overflow-hidden select-none ${getCursorClass()}`}
     >
+      {/* Dynamic Dim Overlay for Wallpaper Legibility */}
+      {theme.wallpaperDataUrl && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundColor: `rgba(2, 6, 23, ${theme.dim ?? 0.45})`,
+          }}
+        />
+      )}
+
+      {/* Active Mode Status Banner */}
+      {uiMode !== "default" && (
+        <div className="no-drag fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 rounded-full ft-widget-shell shadow-xl text-xs font-medium pointer-events-auto">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: "var(--ft-accent)" }}
+          />
+          <span className="whitespace-nowrap">
+            {uiMode === "edit"
+              ? "Edit Mode · Click a widget or canvas"
+              : `Drag on canvas to place ${WIDGET_LABELS[uiMode] || uiMode}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setIsDrawing(false);
+              setDrawBox(null);
+              setUiMode("default");
+              setSelectedWidget(null);
+            }}
+            className="ft-pressable px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] cursor-pointer"
+          >
+            {uiMode === "edit" ? "Done" : "Cancel"}
+          </button>
+        </div>
+      )}
+
       {widgets.map((widget) => {
         if (widget.type === "notepad") {
           return (
@@ -99,6 +174,7 @@ const WorkBoard = () => {
               initialY={widget.y}
               initialW={widget.w}
               initialH={widget.h}
+              title={widget.title}
               content={widget.content}
             />
           );
@@ -112,6 +188,7 @@ const WorkBoard = () => {
               initialY={widget.y}
               initialW={widget.w}
               initialH={widget.h}
+              title={widget.title}
               content={widget.content}
             />
           );
@@ -123,22 +200,71 @@ const WorkBoard = () => {
               id={widget.id}
               initialX={widget.x}
               initialY={widget.y}
+              showHints={widget.showHints}
+            />
+          );
+        }
+        if (widget.type === "anchor3d") {
+          return (
+            <Suspense key={widget.id} fallback={null}>
+              <DefaultAnchor3D
+                id={widget.id}
+                initialX={widget.x}
+                initialY={widget.y}
+                initialW={widget.w}
+                initialH={widget.h}
+                title={widget.title}
+                variant={widget.variant}
+                autoSpin={widget.autoSpin}
+              />
+            </Suspense>
+          );
+        }
+        if (widget.type === "clock") {
+          return (
+            <DefaultClock
+              key={widget.id}
+              id={widget.id}
+              initialX={widget.x}
+              initialY={widget.y}
+              initialW={widget.w}
+              initialH={widget.h}
+              title={widget.title}
+              use24h={widget.use24h}
+              showSeconds={widget.showSeconds}
+            />
+          );
+        }
+        if (widget.type === "bookmarks") {
+          return (
+            <DefaultBookmarks
+              key={widget.id}
+              id={widget.id}
+              initialX={widget.x}
+              initialY={widget.y}
+              initialW={widget.w}
+              initialH={widget.h}
+              title={widget.title}
+              content={widget.content}
             />
           );
         }
         return null;
       })}
 
+      <EditInspector />
       <DefaultMenu />
 
       {isDrawing && drawBox && (
         <div
-          className="absolute border-2 border-blue-500 bg-blue-500/20 rounded z-40 pointer-events-none"
+          className="absolute border-2 rounded-2xl z-40 pointer-events-none"
           style={{
             left: `${drawBox.x}px`,
             top: `${drawBox.y}px`,
             width: `${drawBox.w}px`,
             height: `${drawBox.h}px`,
+            borderColor: "var(--ft-accent)",
+            backgroundColor: "var(--ft-accent-soft)",
           }}
         />
       )}

@@ -1,37 +1,49 @@
+import { useState } from "react";
 import { Search, Command } from "lucide-react";
 import DraggableWrapper from "../../components/DraggableWrapper";
 import { useDashboard } from "../../context/useDashboard";
 
-const DefaultSearchbar = ({ id, initialX, initialY }) => {
-  const { searchEngines, updateWidget } = useDashboard();
+const DefaultSearchbar = ({ id, initialX, initialY, showHints = true }) => {
+  const { searchEngines, defaultEngine, updateWidget } = useDashboard();
+  const [value, setValue] = useState("");
+
+  const trimmed = value.trim();
+  const firstToken = trimmed ? trimmed.split(/\s+/)[0].toLowerCase() : "";
+  const activeEngine = searchEngines.find(
+    (engine) => engine.snippet === firstToken,
+  );
+  const fallbackEngine =
+    searchEngines.find((engine) => engine.snippet === defaultEngine) ||
+    searchEngines[0];
 
   const handleKeyDown = (e) => {
-    if (e.key === "Enter") {
-      const query = e.target.value.trim();
+    if (e.key !== "Enter") return;
+    if (!trimmed) return;
 
-      if (!query) return;
+    const restOfQuery = trimmed.slice(firstToken.length).trim();
 
-      const firstWord = query.split(/\s+/)[0].toLowerCase();
-      const restOfQuery = query.slice(firstWord.length).trim();
-
-      const matchedEngine = searchEngines.find(
-        (engine) => engine.snippet === firstWord,
-      );
-
-      if (matchedEngine) {
-        if (!restOfQuery) {
-          window.location.href = matchedEngine.homeLink;
-        } else {
-          window.location.href = `${matchedEngine.homeLink}${matchedEngine.searchTag}${encodeURIComponent(restOfQuery)}`;
-        }
+    if (activeEngine) {
+      if (!restOfQuery) {
+        window.location.href = activeEngine.homeLink;
       } else {
-        window.location.href = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
+        window.location.href = `${activeEngine.homeLink}${activeEngine.searchTag}${encodeURIComponent(restOfQuery)}`;
       }
+      return;
+    }
+
+    if (fallbackEngine) {
+      window.location.href = `${fallbackEngine.homeLink}${fallbackEngine.searchTag}${encodeURIComponent(trimmed)}`;
+    } else {
+      window.location.href = `https://www.bing.com/search?q=${encodeURIComponent(trimmed)}`;
     }
   };
 
   const handleDragStop = (event, data) => {
     updateWidget(id, { x: data.x, y: data.y });
+  };
+
+  const applySnippet = (snippet) => {
+    setValue(`${snippet} `);
   };
 
   return (
@@ -40,22 +52,60 @@ const DefaultSearchbar = ({ id, initialX, initialY }) => {
       onStop={handleDragStop}
       id={id}
     >
-      <div className="flex items-center w-[40vw] px-4 py-3 bg-slate-900/50 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl transition-colors duration-300 focus-within:bg-slate-900/70 focus-within:border-slate-500/50 cursor-grab active:cursor-grabbing">
-        <Search className="w-5 h-5 text-slate-400 mr-3 shrink-0" />
+      <div className="flex flex-col gap-2 w-[min(86vw,540px)] sm:w-[min(56vw,560px)]">
+        <div className="flex items-center w-full px-4 py-3 ft-widget-shell rounded-2xl shadow-2xl cursor-grab active:cursor-grabbing">
+          <Search className="w-5 h-5 text-[var(--ft-muted)] mr-3 shrink-0" />
 
-        <input
-          type="text"
-          placeholder="Search"
-          className="w-full h-full bg-transparent border-none outline-none text-slate-200 placeholder:text-slate-500 text-lg font-medium no-drag"
-          autoComplete="off"
-          spellCheck="false"
-          autoFocus
-          onKeyDown={handleKeyDown}
-        />
+          {activeEngine && (
+            <span
+              className="mr-2 px-2 py-0.5 rounded-md text-xs font-semibold shrink-0"
+              style={{
+                backgroundColor: "var(--ft-accent-soft)",
+                color: "var(--ft-accent)",
+              }}
+            >
+              {activeEngine.name || activeEngine.snippet.toUpperCase()}
+            </span>
+          )}
 
-        <div className="hidden sm:flex items-center justify-center px-2 py-1 ml-3 bg-slate-800/80 rounded-md border border-slate-700 shrink-0">
-          <Command className="w-3 h-3 text-slate-400" />
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={`Search ${fallbackEngine?.name || "web"} or type "yt ..." `}
+            aria-label="Smart Search"
+            className="w-full h-full bg-transparent border-none outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-base sm:text-lg font-medium no-drag"
+            autoComplete="off"
+            spellCheck="false"
+            onKeyDown={handleKeyDown}
+          />
+
+          <div
+            className="hidden sm:flex items-center justify-center px-2 py-1 ml-3 bg-white/5 rounded-md border border-[var(--ft-border)] shrink-0"
+            title="Type snippet + query (e.g. yt music)"
+          >
+            <Command className="w-3 h-3 text-[var(--ft-muted)]" />
+          </div>
         </div>
+
+        {showHints && searchEngines.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap px-1 no-drag">
+            {searchEngines.map((engine) => (
+              <button
+                key={engine.snippet}
+                type="button"
+                onClick={() => applySnippet(engine.snippet)}
+                className="ft-pressable px-2 py-0.5 rounded-full text-[11px] font-medium bg-black/25 hover:bg-black/40 border border-[var(--ft-border)] text-[var(--ft-muted)] hover:text-[var(--ft-text)] cursor-pointer"
+                title={`Search ${engine.name || engine.homeLink} with "${engine.snippet} ..."`}
+              >
+                <span className="font-mono text-[var(--ft-accent)]">
+                  {engine.snippet}
+                </span>{" "}
+                {engine.name || ""}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </DraggableWrapper>
   );

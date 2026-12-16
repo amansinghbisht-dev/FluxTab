@@ -10,6 +10,7 @@ const DefaultChecklist = ({
   initialY,
   initialW,
   initialH,
+  title,
   content,
 }) => {
   const tasks = useMemo(
@@ -162,16 +163,21 @@ const DefaultChecklist = ({
           onResize={handleResize}
           onResizeStop={handleResizeStop}
         >
-          <div className="flex flex-col w-full h-full bg-slate-900/50 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl overflow-hidden transition-colors duration-300 focus-within:bg-slate-900/70 focus-within:border-slate-500/50">
+          <div className="flex flex-col w-full h-full ft-widget-shell rounded-2xl shadow-2xl overflow-hidden">
             {/* Drag Handle */}
-            <div className="flex items-center justify-center h-6 w-full bg-slate-800/50 border-b border-slate-700/50 shrink-0 cursor-grab active:cursor-grabbing">
-              <div className="w-10 h-1 bg-slate-600 rounded-full" />
+            <div className="flex items-center justify-between px-3 h-7 w-full ft-widget-header shrink-0 cursor-grab active:cursor-grabbing">
+              <span className="text-[11px] font-medium text-[var(--ft-muted)] truncate">
+                {title || "Checklist"}
+                {tasks.length > 0 &&
+                  ` · ${tasks.filter((t) => t.done).length}/${tasks.length}`}
+              </span>
+              <div className="w-8 h-1 bg-white/20 rounded-full shrink-0" />
             </div>
 
             {/* Task List */}
-            <div className="flex-1 overflow-y-auto p-3 no-drag flex flex-col gap-2">
+            <div className="flex-1 overflow-y-auto ft-scroll p-3 no-drag flex flex-col gap-2">
               {tasks.length === 0 && (
-                <div className="text-slate-500 text-sm text-center mt-4 italic">
+                <div className="text-[var(--ft-muted)] text-sm text-center mt-4 italic">
                   No tasks yet. Type below to add one!
                 </div>
               )}
@@ -179,22 +185,27 @@ const DefaultChecklist = ({
               {tasks.map((element) => (
                 <div
                   key={element.taskId}
-                  className="flex items-center justify-between p-2  rounded-lg group hover:bg-slate-800/70 transition-colors"
+                  className="flex items-center justify-between p-2 rounded-lg group hover:bg-white/5 transition-colors"
                 >
                   <div
                     className="flex items-center gap-3 cursor-pointer overflow-hidden flex-1"
                     onClick={() => toggleTask(element.taskId)}
                   >
                     <div
-                      className={`flex shrink-0 items-center justify-center w-5 h-5 rounded-full border ${
+                      className="flex shrink-0 items-center justify-center w-5 h-5 rounded-full border transition-colors"
+                      style={
                         element.done
-                          ? "bg-blue-500 border-blue-500"
-                          : "border-slate-500"
-                      }`}
+                          ? {
+                              backgroundColor: "var(--ft-accent)",
+                              borderColor: "var(--ft-accent)",
+                            }
+                          : { borderColor: "var(--ft-muted)" }
+                      }
                     >
                       {element.done && (
                         <Check
-                          className="w-3.5 h-3.5 text-white"
+                          className="w-3.5 h-3.5"
+                          style={{ color: "var(--ft-accent-fg)" }}
                           strokeWidth={3}
                         />
                       )}
@@ -203,8 +214,8 @@ const DefaultChecklist = ({
                     <span
                       className={`text-sm font-medium truncate ${
                         element.done
-                          ? "line-through text-slate-500"
-                          : "text-slate-200"
+                          ? "line-through text-[var(--ft-muted)]"
+                          : "text-[var(--ft-text)]"
                       }`}
                     >
                       {element.task}
@@ -213,7 +224,7 @@ const DefaultChecklist = ({
 
                   {/* Actions Area: Refresh Tag & Delete Button */}
                   <div className="flex items-center gap-2 shrink-0 ml-2">
-                    <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                    <span className="text-[10px] text-[var(--ft-muted)] flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {element.refresh}
                     </span>
@@ -222,7 +233,7 @@ const DefaultChecklist = ({
                       type="button"
                       aria-label={`Delete task ${element.task}`}
                       onClick={(e) => deleteTask(element.taskId, e)}
-                      className="p-1 text-slate-500 hover:text-red-400 hover:bg-red-400/10 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="p-1 text-[var(--ft-muted)] hover:text-red-400 hover:bg-red-400/10 rounded opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -232,13 +243,13 @@ const DefaultChecklist = ({
             </div>
 
             {/* Input Area */}
-            <div className="flex items-center p-3 border-t border-slate-700/50 bg-slate-800/30 shrink-0 gap-2">
+            <div className="flex items-center p-3 border-t border-[var(--ft-border)] bg-black/20 shrink-0 gap-2">
               <input
                 type="text"
                 value={newTask}
                 onChange={(e) => setNewTask(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="flex-1 bg-transparent no-drag outline-none text-slate-200 placeholder:text-slate-500 text-sm font-medium"
+                className="flex-1 bg-transparent no-drag outline-none text-[var(--ft-text)] placeholder:text-[var(--ft-muted)] text-sm font-medium"
                 placeholder="Add a task & press Enter..."
                 spellCheck="false"
               />
@@ -247,7 +258,7 @@ const DefaultChecklist = ({
               <select
                 value={selectedRefresh}
                 onChange={(e) => setSelectedRefresh(e.target.value)}
-                className="shrink-0 text-xs px-2 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded border border-slate-600 transition-colors cursor-pointer no-drag outline-none"
+                className="shrink-0 text-xs px-2 py-1.5 bg-white/10 hover:bg-white/15 text-[var(--ft-text)] rounded border border-[var(--ft-border)] transition-colors cursor-pointer no-drag outline-none"
               >
                 <option value="Never">Never</option>
                 <option value="30m">30m</option>
