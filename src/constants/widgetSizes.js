@@ -4,6 +4,7 @@ export const WIDGET_MIN_SIZES = {
   clock: [220, 170],
   anchor3d: [180, 180],
   dock: [200, 68],
+  custom: [160, 120],
 };
 
 export function clampWidgetSize(type, width, height) {

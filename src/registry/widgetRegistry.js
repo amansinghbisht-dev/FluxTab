@@ -2,6 +2,7 @@ import { lazy } from "react";
 import {
   Bookmark,
   Clock,
+  Code2,
   LayoutGrid,
   ListTodo,
   Search,
@@ -14,6 +15,7 @@ import DefaultChecklist from "../assets/checklist/Default";
 import DefaultClock from "../assets/clock/DefaultClock";
 import DefaultLink from "../assets/bookmarks/DefaultLink";
 import DefaultDock from "../assets/dock/DefaultDock";
+import CustomWidgetHost from "../components/CustomWidgetHost";
 import { WIDGET_MIN_SIZES, clampWidgetSize } from "../constants/widgetSizes";
 
 const DEFAULT_DOCK_ITEMS = [
@@ -291,6 +293,38 @@ export const WIDGET_REGISTRY = {
       placeholder: w.placeholder,
       pillShape: w.pillShape,
       searchStyle: w.searchStyle,
+      widgetStyle: w.style,
+    }),
+  },
+  custom: {
+    type: "custom",
+    label: "Custom Widget",
+    addLabel: "Developer Widgets",
+    icon: Code2,
+    colorClass: "text-teal-200 hover:text-teal-100",
+    placementMode: "developer",
+    resizable: true,
+    minSize: WIDGET_MIN_SIZES.custom,
+    defaultSize: { w: 280, h: 200 },
+    supportsTitle: true,
+    supportsHeader: true,
+    supportsContainerModes: true,
+    styles: [],
+    configSchema: [],
+    component: CustomWidgetHost,
+    mapProps: (w) => ({
+      id: w.id,
+      initialX: w.x,
+      initialY: w.y,
+      initialW: w.w,
+      initialH: w.h,
+      zIndex: w.zIndex,
+      title: w.title,
+      bundleId: w.bundleId,
+      devUrl: w.devUrl,
+      customSettings: w.customSettings,
+      customData: w.customData,
+      reloadNonce: w.reloadNonce,
       widgetStyle: w.style,
     }),
   },
