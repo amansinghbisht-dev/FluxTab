@@ -1,72 +1,85 @@
 import { useState } from "react";
-import {
-  Bookmark,
-  ChevronUp,
-  Clock,
-  ListTodo,
-  Pencil,
-  Plus,
-  Search,
-  Sparkles,
-  StickyNote,
-} from "lucide-react";
+import { ChevronUp, Command, Layers, Pencil, Plus } from "lucide-react";
 import { useDashboard } from "../../context/useDashboard";
-import { findOpenSpot } from "../../utils/layoutHelpers";
+import { WIDGET_ADD_OPTIONS } from "../../registry/widgetRegistry";
+import {
+  computeAnchorFromPosition,
+  findOpenSpot,
+  normalizeWidgetId,
+} from "../../utils/layoutHelpers";
 
-const ADD_OPTIONS = [
-  {
-    type: "notepad",
-    label: "Add Notepad",
-    icon: StickyNote,
-    colorClass: "text-amber-200 hover:text-amber-100",
-  },
-  {
-    type: "checklist",
-    label: "Add Checklist",
-    icon: ListTodo,
-    colorClass: "text-emerald-200 hover:text-emerald-100",
-  },
-  {
-    type: "clock",
-    label: "Add Clock & Focus",
-    icon: Clock,
-    colorClass: "text-sky-200 hover:text-sky-100",
-  },
-  {
-    type: "link",
-    label: "Add App Link",
-    icon: Bookmark,
-    colorClass: "text-violet-200 hover:text-violet-100",
-  },
-  {
-    type: "anchor3d",
-    label: "Add 3D Anchor",
-    icon: Sparkles,
-    colorClass: "text-cyan-200 hover:text-cyan-100",
-  },
-];
-
-const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
+const DefaultMenu = ({
+  isLinkDialogOpen = false,
+  setIsLinkDialogOpen,
+  onOpenPalette,
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [linkLabel, setLinkLabel] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [openInNewTab, setOpenInNewTab] = useState(false);
-  const { uiMode, setUiMode, widgets, setWidgets, setSelectedWidget } =
-    useDashboard();
+  const {
+    uiMode,
+    setUiMode,
+    widgets,
+    setWidgets,
+    setSelectedWidget,
+    profiles,
+    activeProfileId,
+    switchProfile,
+  } = useDashboard();
 
-  const toggleDrawMode = (widgetType) => {
-    if (widgetType === "link") {
+  const handleOptionClick = (opt) => {
+    if (opt.placementMode === "dialog") {
       setIsAddMenuOpen(false);
+      setIsProfileMenuOpen(false);
       setIsOpen(false);
       setIsLinkDialogOpen?.(true);
       setUiMode("default");
       setSelectedWidget(null);
       return;
     }
+
+    if (opt.placementMode === "spawn") {
+      const id = normalizeWidgetId(null, opt.type);
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+      const barW =
+        vw < 640 ? Math.min(vw * 0.86, 540) : Math.min(vw * 0.56, 560);
+      const prefX = Math.max(16, Math.round((vw - barW) / 2));
+      const prefY = Math.max(48, Math.round(vh * 0.14));
+      const spot = findOpenSpot(widgets, barW, 88, prefX, prefY);
+
+      setWidgets((prev) => [
+        ...prev,
+        {
+          id,
+          type: opt.type,
+          x: spot.x,
+          y: spot.y,
+          anchor: computeAnchorFromPosition(
+            spot.x,
+            spot.y,
+            barW,
+            88,
+            { horizontal: "center", vertical: "top" },
+            vw,
+            vh,
+          ),
+          showHints: true,
+        },
+      ]);
+      setIsAddMenuOpen(false);
+      setIsOpen(false);
+      setUiMode("default");
+      return;
+    }
+
     setSelectedWidget(null);
-    setUiMode(uiMode === widgetType ? "default" : widgetType);
+    setUiMode(uiMode === opt.type ? "default" : opt.type);
     setIsAddMenuOpen(false);
+    setIsProfileMenuOpen(false);
     setIsOpen(false);
   };
 
@@ -78,28 +91,17 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
       ? rawUrl
       : `https://${rawUrl}`;
     const existingLinks = widgets.filter((w) => w.type === "link").length;
-    const id =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `link-${Date.now()}`;
-    const prefX =
-      typeof window !== "undefined"
-        ? Math.max(
-            24,
-            Math.round(
-              window.innerWidth / 2 - 40 + (existingLinks % 4) * 96 - 140,
-            ),
-          )
-        : 120;
-    const prefY =
-      typeof window !== "undefined"
-        ? Math.max(
-            120,
-            Math.round(
-              window.innerHeight * 0.36 + Math.floor(existingLinks / 4) * 100,
-            ),
-          )
-        : 200;
+    const id = normalizeWidgetId(null, "link");
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+    const prefX = Math.max(
+      24,
+      Math.round(vw / 2 - 40 + (existingLinks % 4) * 96 - 140),
+    );
+    const prefY = Math.max(
+      120,
+      Math.round(vh * 0.36 + Math.floor(existingLinks / 4) * 100),
+    );
 
     const spot = findOpenSpot(widgets, 88, 100, prefX, prefY);
 
@@ -110,6 +112,7 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
         type: "link",
         x: spot.x,
         y: spot.y,
+        anchor: computeAnchorFromPosition(spot.x, spot.y, 80, 100, null, vw, vh),
         label: linkLabel.trim(),
         url: normalizedUrl,
         openInNewTab,
@@ -118,35 +121,7 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
     setLinkLabel("");
     setLinkUrl("");
     setOpenInNewTab(false);
-    setIsLinkDialogOpen(false);
-  };
-
-  const spawnSearchbar = () => {
-    const id =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `searchbar-${Date.now()}`;
-    let prefX = 24;
-    let prefY = 48;
-    let barW = 540;
-    if (typeof window !== "undefined") {
-      barW =
-        window.innerWidth < 640
-          ? Math.min(window.innerWidth * 0.86, 540)
-          : Math.min(window.innerWidth * 0.56, 560);
-      prefX = Math.max(16, Math.round((window.innerWidth - barW) / 2));
-      prefY = Math.max(48, Math.round(window.innerHeight * 0.14));
-    }
-
-    const spot = findOpenSpot(widgets, barW, 88, prefX, prefY);
-
-    setWidgets((prev) => [
-      ...prev,
-      { id, type: "searchbar", x: spot.x, y: spot.y, showHints: true },
-    ]);
-    setIsAddMenuOpen(false);
-    setIsOpen(false);
-    setUiMode("default");
+    setIsLinkDialogOpen?.(false);
   };
 
   return (
@@ -156,7 +131,7 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
           className="no-drag fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onPointerDown={(e) => {
             e.stopPropagation();
-            if (e.target === e.currentTarget) setIsLinkDialogOpen(false);
+            if (e.target === e.currentTarget) setIsLinkDialogOpen?.(false);
           }}
         >
           <form
@@ -168,7 +143,7 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
               <button
                 type="button"
                 aria-label="Close shortcut dialog"
-                onClick={() => setIsLinkDialogOpen(false)}
+                onClick={() => setIsLinkDialogOpen?.(false)}
                 className="ft-pressable text-xs text-[var(--ft-muted)] hover:text-[var(--ft-text)] px-2 py-1 rounded-lg bg-white/5 cursor-pointer"
               >
                 Esc
@@ -235,11 +210,85 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
               : "opacity-0 scale-95 translate-y-2 pointer-events-none"
           }`}
         >
+          {/* Quick Command Palette Trigger */}
+          <button
+            type="button"
+            aria-label="Open command palette"
+            title="Command Palette (Ctrl+K)"
+            onClick={() => {
+              setIsOpen(false);
+              setIsAddMenuOpen(false);
+              setIsProfileMenuOpen(false);
+              onOpenPalette?.();
+            }}
+            className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer"
+          >
+            <Command className="w-4 h-4" />
+          </button>
+
+          {/* Quick Profile Switcher */}
+          <div className="relative flex items-center justify-end">
+            <div
+              style={{ transformOrigin: "right center" }}
+              className={`ft-popover-enter absolute right-full mr-3 flex items-center gap-1.5 p-1 rounded-full ft-inspector-shell shadow-xl w-max ${
+                isProfileMenuOpen
+                  ? "opacity-100 scale-100 translate-x-0"
+                  : "opacity-0 scale-95 translate-x-2 pointer-events-none"
+              }`}
+            >
+              {profiles.map((p, idx) => {
+                const active = p.id === activeProfileId;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    title={`${p.name}${idx < 9 ? ` (Alt+${idx + 1})` : ""}`}
+                    onClick={() => {
+                      switchProfile(p.id);
+                      setIsProfileMenuOpen(false);
+                      setIsOpen(false);
+                    }}
+                    className={`ft-pressable px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer ${
+                      active
+                        ? "bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]"
+                        : "text-[var(--ft-muted)] hover:text-[var(--ft-text)] hover:bg-white/10"
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              aria-label="Switch workspace profile"
+              title="Switch Workspace Profile"
+              aria-expanded={isProfileMenuOpen}
+              onClick={() => {
+                setIsProfileMenuOpen((prev) => !prev);
+                setIsAddMenuOpen(false);
+              }}
+              className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer"
+              style={
+                isProfileMenuOpen
+                  ? {
+                      backgroundColor: "var(--ft-accent)",
+                      borderColor: "var(--ft-accent)",
+                      color: "var(--ft-accent-fg)",
+                    }
+                  : undefined
+              }
+            >
+              <Layers className="w-4 h-4" />
+            </button>
+          </div>
+
           {/* Edit Button */}
           <button
             type="button"
             aria-label="Toggle edit mode"
-            title="Edit & Theme"
+            title="Edit & Theme (E)"
             onClick={() => {
               if (uiMode === "edit") {
                 setUiMode("default");
@@ -273,38 +322,31 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
                   : "opacity-0 scale-95 translate-x-2 pointer-events-none"
               }`}
             >
-              {ADD_OPTIONS.map((item) => {
+              {WIDGET_ADD_OPTIONS.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
                     key={item.type}
                     type="button"
-                    aria-label={item.label}
-                    title={item.label}
-                    onClick={() => toggleDrawMode(item.type)}
+                    aria-label={item.addLabel}
+                    title={item.addLabel}
+                    onClick={() => handleOptionClick(item)}
                     className={`ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer ${item.colorClass}`}
                   >
                     <Icon className="w-4 h-4" />
                   </button>
                 );
               })}
-
-              <button
-                type="button"
-                aria-label="Add Searchbar"
-                title="Add Searchbar"
-                onClick={spawnSearchbar}
-                className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer text-slate-200 hover:text-white"
-              >
-                <Search className="w-4 h-4" />
-              </button>
             </div>
 
             <button
               type="button"
               aria-label="Add widget"
               aria-expanded={isAddMenuOpen}
-              onClick={() => setIsAddMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setIsAddMenuOpen((prev) => !prev);
+                setIsProfileMenuOpen(false);
+              }}
               className="ft-pressable w-11 h-11 rounded-full ft-widget-shell shadow-xl flex items-center justify-center cursor-pointer"
               style={
                 isAddMenuOpen
@@ -328,11 +370,14 @@ const DefaultMenu = ({ isLinkDialogOpen = false, setIsLinkDialogOpen }) => {
         <button
           type="button"
           aria-label="Toggle dashboard menu"
-          title="Menu (Add & Edit Widgets)"
+          title="Menu (Add, Profiles & Edit)"
           aria-expanded={isOpen}
           onClick={() => {
             setIsOpen((prev) => !prev);
-            if (isOpen) setIsAddMenuOpen(false);
+            if (isOpen) {
+              setIsAddMenuOpen(false);
+              setIsProfileMenuOpen(false);
+            }
           }}
           className="ft-pressable w-14 h-14 rounded-full ft-inspector-shell shadow-2xl flex items-center justify-center text-[var(--ft-text)] hover:border-[var(--ft-accent)] cursor-pointer ring-1 ring-white/15"
         >

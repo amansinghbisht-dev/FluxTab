@@ -1,28 +1,23 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Redo2, Undo2 } from "lucide-react";
 import DefaultMenu from "../assets/menu/DefaultMenu";
-import DefaultNotepad from "../assets/Notepad/DefaultNotepad";
-import DefaultSearchbar from "../assets/Searchbar/default";
-import DefaultChecklist from "../assets/checklist/Default";
-import DefaultClock from "../assets/clock/DefaultClock";
-import DefaultLink from "../assets/bookmarks/DefaultLink";
 import EditInspector from "./EditInspector";
 import ContextMenu from "./ContextMenu";
+import SnapGuides from "./SnapGuides";
+import QuickPalette from "./QuickPalette";
 import { useDashboard } from "../context/useDashboard";
 import { resolveThemeTokens } from "../utils/themeEngine";
-import { WIDGET_MIN_SIZES, clampWidgetSize } from "../constants/widgetSizes";
-import { snapToGrid } from "../utils/layoutHelpers";
-
-const DefaultAnchor3D = lazy(
-  () => import("../assets/anchor3d/DefaultAnchor3D"),
-);
-
-const WIDGET_LABELS = {
-  notepad: "Notepad",
-  checklist: "Checklist",
-  anchor3d: "3D Anchor",
-  clock: "Clock & Focus",
-};
+import {
+  WIDGET_MIN_SIZES,
+  clampWidgetSize,
+  getWidgetDef,
+} from "../registry/widgetRegistry";
+import {
+  computeAnchorFromPosition,
+  getWidgetBounds,
+  resolveAnchoredPosition,
+  snapToGrid,
+} from "../utils/layoutHelpers";
 
 const WorkBoard = () => {
   const {
@@ -33,37 +28,109 @@ const WorkBoard = () => {
     setSelectedWidget,
     theme,
     settings,
+    profiles,
+    switchProfile,
     undo,
     redo,
     canUndo,
     canRedo,
   } = useDashboard();
 
-  // Local state for the drawing engine
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [drawBox, setDrawBox] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [activeGuides, setActiveGuides] = useState({ x: [], y: [] });
 
   const resolvedTheme = resolveThemeTokens(theme);
   const gridSnap = settings?.gridSnap || 0;
 
+  const handleGuidesChange = useCallback((nextGuides) => {
+    setActiveGuides(nextGuides);
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsPaletteOpen((prev) => !prev);
+        return;
+      }
+
       if (e.key === "Escape") {
         setContextMenu(null);
+        if (isPaletteOpen) {
+          setIsPaletteOpen(false);
+          return;
+        }
+        if (isLinkDialogOpen) {
+          setIsLinkDialogOpen(false);
+          return;
+        }
         if (uiMode !== "default") {
           setIsDrawing(false);
           setDrawBox(null);
+          setActiveGuides({ x: [], y: [] });
           setUiMode("default");
           setSelectedWidget(null);
         }
+        return;
+      }
+
+      const target = e.target;
+      const isEditable =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isEditable) return;
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const num = parseInt(e.key, 10);
+        if (num >= 1 && num <= 9 && profiles[num - 1]) {
+          e.preventDefault();
+          switchProfile(profiles[num - 1].id);
+        }
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "/") {
+        const searchInput = document.querySelector(
+          '[data-fluxtab-search-input="true"]',
+        );
+        if (searchInput) {
+          e.preventDefault();
+          searchInput.focus();
+        }
+      } else if (e.key.toLowerCase() === "e" && !isPaletteOpen) {
+        e.preventDefault();
+        if (uiMode === "edit") {
+          setUiMode("default");
+          setSelectedWidget(null);
+          setActiveGuides({ x: [], y: [] });
+        } else {
+          setUiMode("edit");
+          setSelectedWidget("background");
+        }
       }
     };
+
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [uiMode, setUiMode, setSelectedWidget]);
+  }, [
+    uiMode,
+    setUiMode,
+    setSelectedWidget,
+    isPaletteOpen,
+    isLinkDialogOpen,
+    profiles,
+    switchProfile,
+  ]);
 
   const handlePointerDown = (e) => {
     if (e.button !== 0) return;
@@ -112,7 +179,9 @@ const WorkBoard = () => {
         gridSnap ? snapToGrid(drawBox.w, gridSnap) : drawBox.w,
         gridSnap ? snapToGrid(drawBox.h, gridSnap) : drawBox.h,
       );
-      const newWidget = {
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+      const draft = {
         id,
         type: uiMode,
         x: drawBox.x,
@@ -120,7 +189,17 @@ const WorkBoard = () => {
         w,
         h,
       };
-      setWidgets((prev) => [...prev, newWidget]);
+      const bounds = getWidgetBounds(draft, vw);
+      draft.anchor = computeAnchorFromPosition(
+        bounds.x,
+        bounds.y,
+        bounds.w,
+        bounds.h,
+        null,
+        vw,
+        vh,
+      );
+      setWidgets((prev) => [...prev, draft]);
     }
 
     setIsDrawing(false);
@@ -147,15 +226,23 @@ const WorkBoard = () => {
   const activeWallpaper = theme.wallpaperDataUrl || theme.wallpaperUrl || "";
   const wallpaperFit = theme.wallpaperFit || "cover";
   const wallpaperBlur = theme.wallpaperBlur ?? 0;
+  const wallpaperZoom = theme.wallpaperZoom ?? 1;
+  const wallpaperPosX = theme.wallpaperPosX ?? 50;
+  const wallpaperPosY = theme.wallpaperPosY ?? 50;
+  const totalWallpaperScale =
+    wallpaperZoom * (wallpaperBlur > 0 ? 1.04 : 1);
 
   const wallpaperLayerStyle = activeWallpaper
     ? {
         backgroundImage: `url(${activeWallpaper})`,
         backgroundSize: wallpaperFit === "center" ? "auto" : wallpaperFit,
         backgroundRepeat: "no-repeat",
-        backgroundPosition: "center",
+        backgroundPosition: `${wallpaperPosX}% ${wallpaperPosY}%`,
         filter: wallpaperBlur > 0 ? `blur(${wallpaperBlur}px)` : undefined,
-        transform: wallpaperBlur > 0 ? "scale(1.04)" : undefined,
+        transform:
+          totalWallpaperScale !== 1
+            ? `scale(${totalWallpaperScale})`
+            : undefined,
       }
     : {
         backgroundImage: resolvedTheme.preset.background,
@@ -179,28 +266,17 @@ const WorkBoard = () => {
         : null;
 
   useEffect(() => {
-    const clampWidgetsToViewport = () => {
+    const syncAnchoredWidgetsToViewport = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       setWidgets(
         (prev) => {
           let changed = false;
           const next = prev.map((w) => {
-            const widgetW =
-              w.type === "searchbar"
-                ? Math.min(vw * 0.88, w.w || 540)
-                : w.type === "link"
-                  ? Math.max(80, (w.iconSize || 56) + 24)
-                  : w.w || 240;
-            const widgetH =
-              w.type === "link" ? 100 : w.type === "searchbar" ? 84 : w.h || 180;
-            const maxX = Math.max(0, vw - Math.min(widgetW, vw - 16));
-            const maxY = Math.max(0, vh - Math.min(widgetH, vh - 16));
-            const clampedX = Math.max(0, Math.min(w.x ?? 0, maxX));
-            const clampedY = Math.max(0, Math.min(w.y ?? 0, maxY));
-            if (clampedX !== w.x || clampedY !== w.y) {
+            const resolved = resolveAnchoredPosition(w, vw, vh);
+            if (resolved.x !== w.x || resolved.y !== w.y) {
               changed = true;
-              return { ...w, x: clampedX, y: clampedY };
+              return { ...w, x: resolved.x, y: resolved.y };
             }
             return w;
           });
@@ -210,13 +286,17 @@ const WorkBoard = () => {
       );
     };
 
-    clampWidgetsToViewport();
-    window.addEventListener("resize", clampWidgetsToViewport);
-    return () => window.removeEventListener("resize", clampWidgetsToViewport);
+    syncAnchoredWidgetsToViewport();
+    window.addEventListener("resize", syncAnchoredWidgetsToViewport);
+    return () =>
+      window.removeEventListener("resize", syncAnchoredWidgetsToViewport);
   }, [setWidgets]);
+
+  const activeWidgetDef = getWidgetDef(uiMode);
 
   return (
     <div
+      data-edit-mode={uiMode === "edit" ? "true" : "false"}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -255,20 +335,25 @@ const WorkBoard = () => {
       )}
 
       {/* Edit Mode Snap Grid Helper Overlay */}
-      {uiMode === "edit" && gridSnap > 0 && settings?.showGridInEdit !== false && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            backgroundImage: `radial-gradient(${
-              resolvedTheme.isLight
-                ? "rgba(15, 23, 42, 0.22)"
-                : "rgba(255, 255, 255, 0.16)"
-            } 1px, transparent 1px)`,
-            backgroundSize: `${gridSnap}px ${gridSnap}px`,
-          }}
-        />
-      )}
+      {uiMode === "edit" &&
+        gridSnap > 0 &&
+        settings?.showGridInEdit !== false && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundImage: `radial-gradient(${
+                resolvedTheme.isLight
+                  ? "rgba(15, 23, 42, 0.22)"
+                  : "rgba(255, 255, 255, 0.16)"
+              } 1px, transparent 1px)`,
+              backgroundSize: `${gridSnap}px ${gridSnap}px`,
+            }}
+          />
+        )}
+
+      {/* Magnetic Alignment Guides */}
+      {uiMode === "edit" && <SnapGuides guides={activeGuides} />}
 
       {/* Active Mode Status Banner */}
       {uiMode !== "default" && (
@@ -279,8 +364,8 @@ const WorkBoard = () => {
           />
           <span className="whitespace-nowrap">
             {uiMode === "edit"
-              ? `Edit Mode${gridSnap ? ` · Snap ${gridSnap}px` : ""} · Click widget or canvas`
-              : `Drag on canvas to place ${WIDGET_LABELS[uiMode] || uiMode}`}
+              ? `Edit Mode${gridSnap ? ` · Snap ${gridSnap}px` : ""} · Hold Alt for free drag`
+              : `Drag on canvas to place ${activeWidgetDef?.label || uiMode}`}
           </span>
 
           {uiMode === "edit" && (
@@ -313,6 +398,7 @@ const WorkBoard = () => {
             onClick={() => {
               setIsDrawing(false);
               setDrawBox(null);
+              setActiveGuides({ x: [], y: [] });
               setUiMode("default");
               setSelectedWidget(null);
             }}
@@ -323,128 +409,26 @@ const WorkBoard = () => {
         </div>
       )}
 
+      {/* Registry-Driven Widget Rendering */}
       {widgets.map((widget) => {
-        if (widget.type === "notepad") {
-          return (
-            <DefaultNotepad
-              key={widget.id}
-              id={widget.id}
-              initialX={widget.x}
-              initialY={widget.y}
-              initialW={widget.w}
-              initialH={widget.h}
-              zIndex={widget.zIndex}
-              title={widget.title}
-              content={widget.content}
-              scrollMode={widget.scrollMode}
-              textAlign={widget.textAlign}
-              lineHeight={widget.lineHeight}
-              widgetStyle={widget.style}
-            />
-          );
-        }
-        if (widget.type === "checklist") {
-          return (
-            <DefaultChecklist
-              key={widget.id}
-              id={widget.id}
-              initialX={widget.x}
-              initialY={widget.y}
-              initialW={widget.w}
-              initialH={widget.h}
-              zIndex={widget.zIndex}
-              title={widget.title}
-              content={widget.content}
-              hideCompleted={widget.hideCompleted}
-              widgetStyle={widget.style}
-            />
-          );
-        }
-        if (widget.type === "searchbar") {
-          return (
-            <DefaultSearchbar
-              key={widget.id}
-              id={widget.id}
-              initialX={widget.x}
-              initialY={widget.y}
-              initialW={widget.w}
-              zIndex={widget.zIndex}
-              showHints={widget.showHints}
-              showCommandHint={widget.showCommandHint}
-              openInNewTab={widget.openInNewTab}
-              placeholder={widget.placeholder}
-              pillShape={widget.pillShape}
-              widgetStyle={widget.style}
-            />
-          );
-        }
-        if (widget.type === "anchor3d") {
+        const def = getWidgetDef(widget.type);
+        if (!def) return null;
+        const Component = def.component;
+        const element = (
+          <Component
+            key={widget.id}
+            {...def.mapProps(widget)}
+            onGuidesChange={handleGuidesChange}
+          />
+        );
+        if (def.lazy) {
           return (
             <Suspense key={widget.id} fallback={null}>
-              <DefaultAnchor3D
-                id={widget.id}
-                initialX={widget.x}
-                initialY={widget.y}
-                initialW={widget.w}
-                initialH={widget.h}
-                zIndex={widget.zIndex}
-                variant={widget.variant}
-                renderStyle={widget.renderStyle}
-                spinSpeed={widget.spinSpeed}
-                modelScale={widget.modelScale}
-                autoSpin={widget.autoSpin}
-                interactiveOrbit={widget.interactiveOrbit}
-                widgetStyle={widget.style}
-              />
+              {element}
             </Suspense>
           );
         }
-        if (widget.type === "clock") {
-          return (
-            <DefaultClock
-              key={widget.id}
-              id={widget.id}
-              initialX={widget.x}
-              initialY={widget.y}
-              initialW={widget.w}
-              initialH={widget.h}
-              zIndex={widget.zIndex}
-              title={widget.title}
-              use24h={widget.use24h}
-              showSeconds={widget.showSeconds}
-              clockStyle={widget.clockStyle}
-              dateFormat={widget.dateFormat}
-              timezone={widget.timezone}
-              focusMinutes={widget.focusMinutes}
-              breakMinutes={widget.breakMinutes}
-              autoStartNext={widget.autoStartNext}
-              soundEnabled={widget.soundEnabled}
-              defaultTab={widget.defaultTab}
-              widgetStyle={widget.style}
-            />
-          );
-        }
-        if (widget.type === "link") {
-          return (
-            <DefaultLink
-              key={widget.id}
-              id={widget.id}
-              initialX={widget.x}
-              initialY={widget.y}
-              zIndex={widget.zIndex}
-              label={widget.label}
-              url={widget.url}
-              openInNewTab={widget.openInNewTab}
-              iconSize={widget.iconSize}
-              iconType={widget.iconType}
-              iconValue={widget.iconValue}
-              tileShape={widget.tileShape}
-              showLabel={widget.showLabel}
-              widgetStyle={widget.style}
-            />
-          );
-        }
-        return null;
+        return element;
       })}
 
       <EditInspector />
@@ -453,9 +437,15 @@ const WorkBoard = () => {
         onClose={() => setContextMenu(null)}
         onAddLink={() => setIsLinkDialogOpen(true)}
       />
+      <QuickPalette
+        isOpen={isPaletteOpen}
+        onClose={() => setIsPaletteOpen(false)}
+        onOpenAddLink={() => setIsLinkDialogOpen(true)}
+      />
       <DefaultMenu
         isLinkDialogOpen={isLinkDialogOpen}
         setIsLinkDialogOpen={setIsLinkDialogOpen}
+        onOpenPalette={() => setIsPaletteOpen(true)}
       />
 
       {isDrawing && drawBox && (

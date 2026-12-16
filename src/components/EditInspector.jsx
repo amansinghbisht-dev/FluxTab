@@ -18,8 +18,12 @@ import {
 } from "lucide-react";
 import { useDashboard } from "../context/useDashboard";
 import { FONT_PRESETS, resolveThemeTokens } from "../utils/themeEngine";
-import { WIDGET_MIN_SIZES, clampWidgetSize } from "../constants/widgetSizes";
-import { resolveWidgetStyleConfig } from "../utils/widgetStyles";
+import { clampWidgetSize, getWidgetDef } from "../registry/widgetRegistry";
+import {
+  CONTAINER_MODES,
+  resolveWidgetStyleConfig,
+} from "../utils/widgetStyles";
+import { computeAnchorFromPosition, getWidgetBounds } from "../utils/layoutHelpers";
 import { LINK_LUCIDE_ICONS } from "../constants/linkIcons";
 import CanvasInspector from "./CanvasInspector";
 
@@ -99,10 +103,29 @@ const EditInspector = () => {
 
   if (uiMode !== "edit") return null;
 
-  const activeWidget = widgets.find((w) => w.id === selectedWidget) || null;
+  const activeWidget =
+    widgets.find((w) => String(w.id) === String(selectedWidget)) || null;
+  const activeDef = activeWidget ? getWidgetDef(activeWidget.type) : null;
   const isBackgroundView = !activeWidget || selectedWidget === "background";
   const resolved = resolveThemeTokens(theme);
   const widgetStyle = resolveWidgetStyleConfig(activeWidget?.style);
+
+  const updateAnchorPin = (horizontal, vertical) => {
+    if (!activeWidget) return;
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+    const bounds = getWidgetBounds(activeWidget, vw);
+    const nextAnchor = computeAnchorFromPosition(
+      bounds.x,
+      bounds.y,
+      bounds.w,
+      bounds.h,
+      { horizontal, vertical },
+      vw,
+      vh,
+    );
+    updateWidget(activeWidget.id, { anchor: nextAnchor });
+  };
 
   const updateStyle = (patch) => {
     if (!activeWidget) return;
@@ -194,12 +217,8 @@ const EditInspector = () => {
     }
   };
 
-  const minDims = activeWidget
-    ? WIDGET_MIN_SIZES[activeWidget.type] || [150, 150]
-    : [150, 150];
-  const isResizableBox =
-    activeWidget &&
-    ["notepad", "checklist", "clock", "anchor3d"].includes(activeWidget.type);
+  const minDims = activeDef?.minSize || [150, 150];
+  const isResizableBox = Boolean(activeDef?.resizable);
 
   return (
     <Draggable
@@ -303,10 +322,8 @@ const EditInspector = () => {
             <CanvasInspector />
           ) : activeTab === "widget" ? (
             <div className="flex flex-col gap-4">
-              {activeWidget.type !== "searchbar" &&
-                activeWidget.type !== "link" &&
-                activeWidget.type !== "anchor3d" && (
-                  <label className="flex flex-col gap-1.5">
+              {activeDef?.supportsTitle && (
+                <label className="flex flex-col gap-1.5">
                     <span className="text-xs font-medium text-[var(--ft-muted)]">
                       Widget Title
                     </span>
@@ -320,7 +337,7 @@ const EditInspector = () => {
                       className="w-full px-3 py-1.5 rounded-xl bg-white/5 border border-[var(--ft-border)] focus:border-[var(--ft-accent)] outline-none text-xs"
                     />
                   </label>
-                )}
+              )}
 
               {activeWidget.type === "notepad" && (
                 <div className="flex flex-col gap-3">
@@ -1393,7 +1410,55 @@ const EditInspector = () => {
                 </div>
               </div>
 
-              {activeWidget.type !== "anchor3d" && (
+              {/* Responsive Anchor Pin (3x3 Matrix) */}
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--ft-border)] pt-3">
+                <div className="flex flex-col">
+                  <span className="text-xs text-[var(--ft-muted)]">
+                    Responsive Anchor
+                  </span>
+                  <span className="text-[10px] text-[var(--ft-muted)] opacity-75">
+                    {(activeWidget.anchor?.vertical || "top").toUpperCase()} ·{" "}
+                    {(activeWidget.anchor?.horizontal || "left").toUpperCase()}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Responsive anchor alignment"
+                  className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/5 border border-[var(--ft-border)]"
+                >
+                  {["top", "center", "bottom"].map((v) =>
+                    ["left", "center", "right"].map((h) => {
+                      const active =
+                        (activeWidget.anchor?.horizontal || "left") === h &&
+                        (activeWidget.anchor?.vertical || "top") === v;
+                      return (
+                        <button
+                          key={`${v}-${h}`}
+                          type="button"
+                          title={`Pin ${v} ${h}`}
+                          aria-label={`Anchor ${v} ${h}`}
+                          onClick={() => updateAnchorPin(h, v)}
+                          className={`ft-pressable w-4 h-4 rounded flex items-center justify-center cursor-pointer ${
+                            active
+                              ? "bg-[var(--ft-accent)]"
+                              : "bg-white/10 hover:bg-white/25"
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              active
+                                ? "bg-[var(--ft-accent-fg)]"
+                                : "bg-transparent"
+                            }`}
+                          />
+                        </button>
+                      );
+                    }),
+                  )}
+                </div>
+              </div>
+
+              {activeDef?.supportsContainerModes !== false && (
                 <>
                   <label className="flex flex-col gap-1">
                     <div className="flex justify-between text-xs text-[var(--ft-muted)]">
@@ -1441,9 +1506,7 @@ const EditInspector = () => {
                 </>
               )}
 
-              {["notepad", "checklist", "clock"].includes(
-                activeWidget.type,
-              ) && (
+              {activeDef?.supportsHeader && (
                 <label className="flex items-center justify-between text-xs cursor-pointer pt-1">
                   <span className="text-[var(--ft-muted)]">
                     Show Header Bar
@@ -1462,8 +1525,31 @@ const EditInspector = () => {
           ) : (
             /* Style & Glass Tab */
             <div className="flex flex-col gap-4">
-              {activeWidget.type !== "anchor3d" && (
+              {activeDef?.supportsContainerModes !== false && (
                 <>
+                  {/* Container Mode */}
+                  <div>
+                    <span className="text-xs font-medium text-[var(--ft-muted)] block mb-1.5">
+                      Container Mode
+                    </span>
+                    <div className="grid grid-cols-5 gap-1">
+                      {CONTAINER_MODES.map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => updateStyle({ containerMode: mode.id })}
+                          className={`ft-pressable py-1.5 px-1 rounded-lg text-[10px] font-medium border cursor-pointer ${
+                            (widgetStyle.containerMode || "glass") === mode.id
+                              ? "border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-text)]"
+                              : "border-[var(--ft-border)] bg-white/5 text-[var(--ft-muted)]"
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Font Family Override */}
                   <label className="flex flex-col gap-1">
                     <span className="text-xs text-[var(--ft-muted)]">
@@ -1508,9 +1594,7 @@ const EditInspector = () => {
                     />
                   </label>
 
-                  {["notepad", "checklist", "clock"].includes(
-                    activeWidget.type,
-                  ) && (
+                  {activeDef?.supportsHeader && (
                     <label className="flex flex-col gap-1">
                       <div className="flex justify-between text-xs text-[var(--ft-muted)]">
                         <span>Header Text Size</span>

@@ -524,6 +524,73 @@ const CanvasInspector = () => {
                   className="accent-[var(--ft-accent)] cursor-pointer"
                 />
               </label>
+
+              <label className="flex flex-col gap-1">
+                <div className="flex justify-between text-xs text-[var(--ft-muted)]">
+                  <span>Wallpaper Zoom</span>
+                  <span className="font-mono">
+                    {(theme.wallpaperZoom ?? 1).toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="1"
+                  max="2"
+                  step="0.05"
+                  value={theme.wallpaperZoom ?? 1}
+                  onChange={(e) =>
+                    setTheme((prev) => ({
+                      ...prev,
+                      wallpaperZoom: parseFloat(e.target.value),
+                    }))
+                  }
+                  className="accent-[var(--ft-accent)] cursor-pointer"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between text-[11px] text-[var(--ft-muted)]">
+                    <span>Pos X</span>
+                    <span className="font-mono">{theme.wallpaperPosX ?? 50}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={theme.wallpaperPosX ?? 50}
+                    onChange={(e) =>
+                      setTheme((prev) => ({
+                        ...prev,
+                        wallpaperPosX: parseInt(e.target.value, 10),
+                      }))
+                    }
+                    className="accent-[var(--ft-accent)] cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between text-[11px] text-[var(--ft-muted)]">
+                    <span>Pos Y</span>
+                    <span className="font-mono">{theme.wallpaperPosY ?? 50}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={theme.wallpaperPosY ?? 50}
+                    onChange={(e) =>
+                      setTheme((prev) => ({
+                        ...prev,
+                        wallpaperPosY: parseInt(e.target.value, 10),
+                      }))
+                    }
+                    className="accent-[var(--ft-accent)] cursor-pointer"
+                  />
+                </label>
+              </div>
             </>
           )}
 
